@@ -22,8 +22,12 @@ ENV/
 *.log
 
 # === Project-specific ===
-audio/
-outputs/
+# Data directories: keep the folder tracked via .gitkeep, ignore its contents
+# (audio files, model downloads, separation outputs).
+audio/*
+!audio/.gitkeep
+outputs/*
+!outputs/.gitkeep
 separated/
 
 # === OS & editor ===

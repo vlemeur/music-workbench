@@ -11,7 +11,7 @@ from pathlib import Path
 import verovio
 from music21 import chord, clef, expressions, key, layout, meter, musicxml, note, stream
 
-from harmony.chord_library import get_chord_notes
+from music_workbench.live_harmony.chord_library import get_chord_notes
 
 NOTATION_BACKEND_AVAILABLE = True
 NOTATION_BACKEND_ERROR = ""

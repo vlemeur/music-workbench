@@ -1,8 +1,13 @@
 import argparse
 from pathlib import Path
 
-from audio_analysis import logger
-from audio_analysis.separation import DEFAULT_MODEL, DEMUCS_MODELS, find_audio_files, run_demucs
+from music_workbench import logger
+from music_workbench.separation.demucs import (
+    DEFAULT_MODEL,
+    DEMUCS_MODELS,
+    find_audio_files,
+    run_demucs,
+)
 
 AUDIO_DIR = Path("audio")
 OUTPUT_DIR = Path("outputs")

@@ -17,11 +17,11 @@ import plotly.graph_objects as go
 import streamlit as st
 import streamlit.components.v1 as components
 
-from audio_analysis.chord_detection import (
+from music_workbench.chords.detection import (
     get_chord_detection_backend,
     list_chord_detection_backends,
 )
-from audio_analysis.inspection import (
+from music_workbench.chords.inspection import (
     benchmark_chord_detection,
     compute_chord_label_agreement,
     extract_wav_clip_bytes,
@@ -29,16 +29,17 @@ from audio_analysis.inspection import (
     predict_chords_for_stem,
     read_chords_lab,
 )
-from audio_analysis.separation import DEFAULT_MODEL, DEMUCS_MODELS
-from audio_analysis.workspace import list_stems_wav, read_stems, run_split, zip_stems
-from core.workspace import (
+from music_workbench.core import (
     clear_workspace,
     read_text_file,
     safe_filename,
     save_bytes_to_file,
     validate_extension,
 )
-from harmony.trainer import (
+from music_workbench.live_harmony import query_midi_devices
+from music_workbench.live_harmony.chord_detector import ChordDetector
+from music_workbench.live_harmony.midi import MIDI_NOTE_TO_NAME, MIDIDeviceQueryResult
+from music_workbench.live_harmony.trainer import (
     VISIBLE_MAJOR_KEYS,
     VISIBLE_MINOR_KEYS,
     build_visible_exercises,
@@ -49,9 +50,8 @@ from harmony.trainer import (
     render_played_chord_gallery,
     render_progression_svg,
 )
-from instrument_io import query_midi_devices
-from instrument_io.chord_detector import ChordDetector
-from instrument_io.handler import MIDI_NOTE_TO_NAME, MIDIDeviceQueryResult
+from music_workbench.separation import DEFAULT_MODEL, DEMUCS_MODELS
+from music_workbench.separation.workspace import list_stems_wav, read_stems, run_split, zip_stems
 
 APP_TITLE: str = "🎵 Music Workbench"
 
@@ -1621,7 +1621,7 @@ def _start_audio_input_monitor(
         [
             sys.executable,
             "-m",
-            "instrument_io.audio_daemon",
+            "music_workbench.live_harmony.audio_daemon",
             "--input-device-index",
             str(device.index),
             "--input-channels",

@@ -3,7 +3,7 @@ from __future__ import annotations
 import zipfile
 from pathlib import Path
 
-from audio_analysis.separation import run_demucs
+from music_workbench.separation.demucs import run_demucs
 
 
 def run_split(

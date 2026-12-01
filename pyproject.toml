@@ -31,10 +31,14 @@ dependencies = [
 ]
 
 
+[project.scripts]
+music-workbench = "music_workbench.ui.app:main"
+
 [dependency-groups]
 dev = [
     "prek>=0.4.0,<0.5.0",
     "pytest>=9.2.0",
+    "pytest-cov>=7.0.0",
     "ruff>=0.4.10",
     "ty>=0.0.1",
 ]
@@ -45,6 +49,9 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
 
 # ---------------------
 # Ruff
@@ -76,11 +83,16 @@ select = [
 [tool.ruff.lint.isort]
 known-first-party = [
     "music_workbench",
-    "audio_analysis",
-    "core",
-    "harmony",
-    "instrument_io",
 ]
 
 [tool.ruff.format]
 quote-style = "double"
+
+# ---------------------
+# Pytest
+# ---------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "slow: slow tests (Demucs inference, model downloads); excluded in CI via -m 'not slow'",
+]
