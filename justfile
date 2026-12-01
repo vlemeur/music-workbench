@@ -1,5 +1,5 @@
-# justfile
-# Modern alternative to Makefile for Music Workbench
+# justfile — Music Workbench
+# Modern alternative to Makefile. Run `just` to list all recipes.
 
 set default-list := true
 
@@ -7,6 +7,20 @@ set default-list := true
 PYTHON := ".venv/bin/python"
 PREK := ".venv/bin/prek"
 TY := ".venv/bin/ty"
+STREAMLIT_APP := "src/music_workbench/ui/app.py"
+
+# Install locked dependencies and git hooks
+setup:
+    uv sync --locked
+    {{PREK}} install
+
+# Synchronize runtime and development dependencies from the lockfile
+sync:
+    uv sync --locked
+
+# Run the Streamlit application locally
+run:
+    {{PYTHON}} -m streamlit run {{STREAMLIT_APP}}
 
 # Check code style and formatting (without applying fixes)
 lint:
@@ -22,21 +36,20 @@ format:
 type-check:
     VIRTUAL_ENV="$PWD/.venv" {{TY}} check .
 
-# Run prek hooks on all files
-check:
-    {{PREK}} run --all-files
-
-# Run the test suite with pytest
+# Run the fast test suite (slow tests excluded: -m "not slow")
 test:
+    {{PYTHON}} -m pytest tests/ -v -m "not slow"
+
+# Run the full test suite, including slow tests (Demucs inference, model downloads)
+test-all:
     {{PYTHON}} -m pytest tests/ -v
 
-# Run all quality checks (lint + type-check + pre-commit)
-all:
-    just lint
-    just type-check
-    just test
-    just check
+# Run prek hooks on all files
+prek:
+    {{PREK}} run --all-files
 
-# Run the Streamlit application locally
-run:
-    {{PYTHON}} -m streamlit run src/ui.py
+# Quality gate: format check + lint + type-check + fast tests
+check: lint type-check test
+
+# Everything: quality gate + prek hooks
+all: check prek

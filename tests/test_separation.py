@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from audio_analysis.separation import CONVERTED_DIR_NAME, ensure_wav
+from music_workbench.separation.demucs import CONVERTED_DIR_NAME, ensure_wav
 
 SAMPLE_RATE = 44100
 

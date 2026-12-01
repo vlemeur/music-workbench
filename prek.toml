@@ -3,8 +3,46 @@ repo = "https://github.com/astral-sh/ruff-pre-commit"
 rev = "v0.14.10"
 
 [[repos.hooks]]
-id = "ruff"
+id = "ruff-check"
 args = ["--fix", "--show-fixes"]
 
 [[repos.hooks]]
 id = "ruff-format"
+
+[[repos]]
+repo = "https://github.com/pre-commit/pre-commit-hooks"
+rev = "v6.0.0"
+
+[[repos.hooks]]
+id = "check-added-large-files"
+
+[[repos.hooks]]
+id = "check-json"
+
+[[repos.hooks]]
+id = "check-merge-conflict"
+
+[[repos.hooks]]
+id = "check-toml"
+
+[[repos.hooks]]
+id = "check-yaml"
+
+[[repos.hooks]]
+id = "detect-private-key"
+
+[[repos.hooks]]
+id = "end-of-file-fixer"
+
+[[repos.hooks]]
+id = "trailing-whitespace"
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "ty"
+name = "ty (type check)"
+entry = "uv run --locked ty check src scripts tests"
+language = "system"
+pass_filenames = false

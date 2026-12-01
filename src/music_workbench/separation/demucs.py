@@ -2,8 +2,8 @@ from pathlib import Path
 
 import soundfile as sf
 
-from audio_analysis import logger
-from audio_analysis.filters import apply_simple_filters
+from music_workbench import logger
+from music_workbench.separation.filters import apply_simple_filters
 
 # Available Demucs v4 models (Hybrid Transformer)
 # These are the state-of-the-art models with the best quality

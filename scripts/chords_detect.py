@@ -1,9 +1,9 @@
 import argparse
 from pathlib import Path
 
-from audio_analysis import logger
-from audio_analysis.chord_detection import list_chord_detection_backends, predict_chords_from_wave
-from audio_analysis.separation import DEFAULT_MODEL, DEMUCS_MODELS, _get_expected_stems
+from music_workbench import logger
+from music_workbench.chords.detection import list_chord_detection_backends, predict_chords_from_wave
+from music_workbench.separation.demucs import DEFAULT_MODEL, DEMUCS_MODELS, _get_expected_stems
 
 
 def find_stems_dir(output_root: Path, track_name: str, model: str) -> Path | None:

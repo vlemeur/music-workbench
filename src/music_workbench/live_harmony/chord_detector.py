@@ -13,10 +13,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from harmony.chord_library import detect_chord_from_notes, detect_chords_from_notes
+from music_workbench.live_harmony.chord_library import (
+    detect_chord_from_notes,
+    detect_chords_from_notes,
+)
 
 if TYPE_CHECKING:
-    from instrument_io.handler import MIDIHandler
+    from music_workbench.live_harmony.midi import MIDIHandler
 
 logger = logging.getLogger(__name__)
 
@@ -113,7 +116,7 @@ class ChordDetector:
         # Calculate confidence (ratio of chord notes found in input)
         confidence = 0.0
         if primary_chord:
-            from harmony.chord_library import get_chord_notes
+            from music_workbench.live_harmony.chord_library import get_chord_notes
 
             chord_notes = get_chord_notes(primary_chord)
             if chord_notes:

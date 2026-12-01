@@ -3,7 +3,7 @@ from pathlib import Path
 import torchaudio
 from torchaudio.functional import bandpass_biquad, highpass_biquad
 
-from audio_analysis import logger
+from music_workbench import logger
 
 
 def apply_simple_filters(

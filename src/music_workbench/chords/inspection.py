@@ -8,7 +8,7 @@ import numpy as np
 import soundfile as sf
 from scipy.signal import resample_poly
 
-from audio_analysis.chord_detection import (
+from music_workbench.chords.detection import (
     ChordBenchmarkResult,
     predict_chords_from_wave,
     run_chord_benchmark,

@@ -1,13 +1,86 @@
 # 🎵 Music Workbench
 
+[![CI](https://github.com/vlemeur/music-workbench/actions/workflows/ci.yml/badge.svg)](https://github.com/vlemeur/music-workbench/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 > A comprehensive music production toolkit powered by [demucs-infer](https://github.com/openmirlab/demucs-infer), written in Python with a Streamlit interface.
+
+Music Workbench is a local web app for musicians, producers, and learners: upload a track, split it into stems, detect its chord progression, and practice harmony live on your MIDI keyboard.
 
 Repository name: `music-workbench`
 
-Music Workbench provides tools for musicians, producers, and learners:
-- **Stem Separation**: Split audio tracks into isolated stems (vocals, drums, bass, other)
-- **Chord Detection**: Analyze audio stems to detect chord progressions
-- **Live Harmony**: Real-time MIDI chord detection from your keyboard
+<!-- TODO: screenshot des 3 onglets -->
+
+---
+
+## 🚀 Quickstart
+
+```bash
+just setup   # uv sync --locked + prek hooks
+just run     # launch the Streamlit app, then open http://localhost:8501
+```
+
+Requires [uv](https://docs.astral.sh/uv/) and [just](https://github.com/casey/just). Python 3.14 is installed automatically by `uv sync`.
+
+### Detailed setup
+
+#### 1. Clone the repository
+
+```bash
+git clone git@github.com:vlemeur/music-workbench.git
+cd music-workbench
+```
+
+#### 2. Set up the environment
+
+```bash
+uv venv
+source .venv/bin/activate
+uv sync --locked
+```
+
+This project uses `demucs-infer` as the maintained inference backend for stem
+separation. The app uses its in-process Python API and writes WAV stems with
+`soundfile`.
+
+`uv sync` also installs the Python dependencies needed by the optional
+`ChordMini` chord-recognition backends. The first time you run one of those
+backends from the app or CLI, Music Workbench will auto-download the ChordMini
+repository into `.cache/chordmini/` unless you point `CHORDMINI_DIR` to an
+existing local checkout.
+
+
+#### 3. (Optional) Enable prek hooks
+
+```bash
+uv run prek install
+```
+
+#### 4. Quality checks
+
+This project uses [Just](https://github.com/casey/just) as a modern alternative to Make.
+Run the common quality commands with:
+
+```bash
+just format
+just lint
+just check
+```
+
+To install Just:
+- **macOS**: `brew install just`
+- **Linux**: `cargo install just` (requires Rust)
+- **Other**: See [Just installation guide](https://github.com/casey/just#installation).
+
+---
+
+## 🛠️ Technical highlights
+
+* **In-process Demucs inference** — stem separation runs through the `demucs-infer` Python API inside the app's own environment (no CLI subprocess, no torchcodec save path); stems are written as WAV with `soundfile`.
+* **Multi-model selection** — switch between Demucs-family models (`htdemucs`, `htdemucs_ft`, `htdemucs_6s`) from the UI or CLI; the 6-source model adds guitar and piano stems.
+* **Automatic mp3 → wav conversion** — any non-WAV upload is decoded once to float32 WAV and reused on subsequent runs.
+* **Auto-downloaded ChordMini backends** — the ChordMini repository and checkpoints are fetched into `.cache/chordmini/` on first use (configurable via `CHORDMINI_DIR` / `CHORDMINI_AUTO_DOWNLOAD`), alongside the local Madmom deep-chroma baseline.
+* **Real-time MIDI chord detection** — a background listener tracks pressed notes on your keyboard and identifies the chord (with alternatives and confidence) live, plus a guided ii-V-I trainer with staff notation.
 
 ---
 
@@ -33,59 +106,6 @@ Music Workbench provides tools for musicians, producers, and learners:
 
 ---
 
-## 🚀 Getting started
-
-### 1. Clone the repository
-
-```bash
-git clone git@github.com:vlemeur/music-workbench.git
-cd music-workbench
-```
-
-### 2. Set up the environment
-
-```bash
-uv venv
-source .venv/bin/activate
-uv sync
-uv pip install -e .
-```
-
-This project uses `demucs-infer` as the maintained inference backend for stem
-separation. The app uses its in-process Python API and writes WAV stems with
-`soundfile`.
-
-`uv sync` also installs the Python dependencies needed by the optional
-`ChordMini` chord-recognition backends. The first time you run one of those
-backends from the app or CLI, Music Workbench will auto-download the ChordMini
-repository into `.cache/chordmini/` unless you point `CHORDMINI_DIR` to an
-existing local checkout.
-
-
-### 3. (Optional) Enable prek hooks
-
-```bash
-uv run prek install
-```
-
-### 4. Quality checks
-
-This project uses [Just](https://github.com/casey/just) as a modern alternative to Make.
-Run the common quality commands with:
-
-```bash
-just format
-just lint
-just check
-```
-
-To install Just:
-- **macOS**: `brew install just`
-- **Linux**: `cargo install just` (requires Rust)
-- **Other**: See [Just installation guide](https://github.com/casey/just#installation).
-
----
-
 ## 🎚️ Usage
 
 ### Run the Streamlit application
@@ -93,7 +113,7 @@ To install Just:
 Launch the web interface locally:
 
 ```bash
-uv run streamlit run src/ui.py
+uv run streamlit run src/music_workbench/ui/app.py
 ```
 
 Then open your browser at:
@@ -150,11 +170,11 @@ If several MIDI inputs are available, the script selects the first one by defaul
 
 * The application runs `demucs-infer` from the active Python environment.
 * Output files are stored in a local workspace directory (`.streamlit_workdir/`).
-* NumPy is pinned to `<2` for compatibility with PyTorch / torchaudio.
+* NumPy is pinned to `>=2.2,<3` for compatibility with PyTorch / torchaudio on Python 3.14.
 * For portability, the project pins `torchaudio` below `2.9` on non-Intel platforms.
 
 ---
 
 ## 📜 License
 
-MIT
+MIT — see [LICENSE](LICENSE). Copyright (c) 2026 Vincent LE MEUR.
