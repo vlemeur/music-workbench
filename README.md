@@ -179,22 +179,43 @@ If several MIDI inputs are available, the script selects the first one by defaul
 
 Published benchmark numbers for the models used here (links to the papers):
 
-* **Stem separation** — MUSDB18-HQ test set (50 tracks, mean SDR): Demucs v4
+- **Stem separation** — MUSDB18-HQ test set (50 tracks, mean SDR): Demucs v4
   `htdemucs` ~9 dB ([arXiv:2211.08553](https://arxiv.org/abs/2211.08553));
-  BS-RoFormer and Mel-Band RoFormer ~9.8 dB
-  ([arXiv:2309.02612](https://arxiv.org/abs/2309.02612),
-  [arXiv:2310.01809](https://arxiv.org/abs/2310.01809)). This repo runs
-  **demucs-infer** (the Demucs v4 Python API); the RoFormer models are available
-  through [audio-separator](https://github.com/karaokenerds/python-audio-separator)
-  for higher quality.
-* **Chord detection** — [ChordMini](https://github.com/ptnghia-j/ChordMini)
-  (large-vocabulary backend integrated here, weights auto-downloaded) reports
-  its benchmark performance in its associated paper; **Madmom** DeepChroma is
-  the historical baseline ([madmom](https://github.com/CPJKU/madmom)).
-* **Why these models**: they are the community-standard SOTA picks per task
-  (Demucs v4 for 4-stem separation, ChordMini for large-vocabulary chords,
-  Madmom as a reference baseline), evaluated on standardized test sets in the
-  cited publications.
+  BS-RoFormer ~9.8 dB without extra data, higher with community checkpoints
+  ([arXiv:2309.02612](https://arxiv.org/abs/2309.02612)); Mel-Band RoFormer
+  ([arXiv:2310.01809](https://arxiv.org/abs/2310.01809)) reported above
+  BS-RoFormer on vocals/drums/other.
+- **Chord detection** — [ChordMini](https://github.com/ptnghia-j/ChordMini)
+  (large-vocabulary backend integrated here, weights auto-downloaded);
+  its benchmark numbers are in the paper "Enhancing Automatic Chord
+  Recognition via Pseudo-Labeling and Knowledge Distillation"
+  ([arXiv:2602.19778](https://arxiv.org/abs/2602.19778));
+  Madmom DeepChroma is the historical baseline
+  ([madmom](https://github.com/CPJKU/madmom)).
+- **Why these models**: Demucs v4 (`htdemucs`, `htdemucs_6s`) is the default
+  backend: single-pass inference, in-process Python API via demucs-infer,
+  and 6-stem output (vocals/drums/bass/other/guitar/piano) in one run.
+  The RoFormer family scores higher on the 4-stem benchmark, at the cost of
+  per-stem multi-pass inference, and no public 6-stem RoFormer checkpoint
+  exists (guitar/piano stems are only available from `htdemucs_6s`); it is
+  available through
+  [audio-separator](https://github.com/karaokenerds/python-audio-separator)
+  for users who want maximum 4-stem quality. ChordMini is the current
+  large-vocabulary chord SOTA with usable weights; Madmom is kept as a
+  reference baseline.
+
+To reproduce a separation comparison locally (self-contained: downloads the
+MUSDB18 7s sample and the model weights on first run, then reports SDR per
+model x stem on the test split — heavy download + compute, run it yourself):
+
+```bash
+just eval-sep                 # 10 test excerpts, htdemucs / htdemucs_ft
+just eval-sep --n-tracks 50   # full 50-track test split
+```
+
+Report: `docs/eval/separation_musdb7s.json` (protocol, per-track records,
+aggregated mean/std). Dataset, model weights and stem caches all land under
+`.cache/eval/` (git-ignored).
 
 ---
 

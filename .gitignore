@@ -48,6 +48,7 @@ Thumbs.db
 *.mp3
 
 # === Downloaded model weights (never commit binaries) ===
+# Local caches (datasets, model weights) live under .cache/ — already ignored.
 *.ckpt
 *.pt
 *.pth
@@ -58,3 +59,6 @@ Thumbs.db
 # Agents file
 .vibe/
 AGENTS.md
+
+# data files
+data/

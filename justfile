@@ -22,6 +22,15 @@ sync:
 run:
     {{PYTHON}} -m streamlit run {{STREAMLIT_APP}}
 
+# Self-contained reproducible separation eval (MUSDB18 7s sample, SDR per
+# model x stem). Downloads the dataset and model weights into .cache/eval/ if
+# missing — heavy network + compute, meant to be launched by the user, never
+# by the agent (see AGENTS.md "Réseau et téléchargements lourds").
+#   just eval-sep                    # 10 test excerpts, default models
+#   just eval-sep --n-tracks 50      # full 50-track test split
+eval-sep *ARGS="":
+    uv run --with museval python -u scripts/eval_separation_models.py {{ARGS}}
+
 # Check code style and formatting (without applying fixes)
 lint:
     {{PYTHON}} -m ruff check .
