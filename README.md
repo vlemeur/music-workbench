@@ -166,6 +166,87 @@ python scripts/midi_monitor.py
 
 If several MIDI inputs are available, the script selects the first one by default and prints the exact commands to open a different port.
 
+## 📊 Benchmark
+
+The repo ships a reproducible evaluation harness for its two core tasks — stem
+separation and chord detection. Full runs are launched manually (they take
+hours and download model weights on first use); CI only runs the smoke path.
+
+```bash
+just bench-sep --smoke       # CI path: 1 synthetic 6 s track, htdemucs only
+just bench-chords --smoke    # CI path: 1 synthetic track, madmom only
+just bench-sep               # full: MUSDB 7 s sample (932 MB), all 4 models
+just bench-chords            # full: chord corpus, all backends, 2 conditions
+just bench-tables            # re-render results/*/table.md from results JSON
+```
+
+The `bench` dependency group (`uv sync --locked --group bench`) adds
+`audio-separator` (RoFormer checkpoints), `museval` and `mir_eval`; it is not
+installed by default, so CI and the app stay light. Datasets and checkpoints
+live under `data/` (git-ignored, md5-verified at download); raw metrics under
+`results/*/results.json` (git-ignored); only the publishable
+`results/*/table.md` tables are tracked.
+
+### Protocol — stem separation
+
+* **Dataset**: MUSDB18, 7 s WAV excerpts of all 150 tracks (Zenodo record
+  3270814, `MUSDB18-7-WAV.zip`, md5-checked) for first passes;
+  `just bench-sep --full`-style runs use the full MUSDB18-HQ (Zenodo record
+  3338373, 22.7 GB). Evaluation subset: `test` (the 50-track SiSEC18 test
+  split); `train` is never mixed in.
+* **Models** (4 stems each: vocals / drums / bass / other): `htdemucs` and
+  `htdemucs_ft` via demucs-infer (repo's existing engine); BS-RoFormer
+  (`model_bs_roformer_ep_317_sdr_12.9755.ckpt`) and Mel-Band RoFormer
+  (`model_mel_band_roformer_ep_3005_sdr_11.4360.ckpt`) via `audio-separator`
+  — checkpoints download on first run into `data/models/` (outside git).
+* **Metric**: SDR in dB per stem, BSS Eval v4 projection SDR
+  (`s_target = <ref,est>/||ref||² · ref`, `SDR = 10·log10(||s_target||² /
+  ||est − s_target||²)`), computed with `museval` when the bench group is
+  installed, with a numerically equivalent internal implementation otherwise.
+  Reported as mean ± sample std over tracks, per (model × stem).
+* **Runner**: `scripts/bench_separation.py` → `results/separation/results.json`
+  (protocol block: dataset, subset, checkpoints, package versions, git SHA,
+  device, timestamp) → `results/separation/table.md`.
+
+| Model | Stem | Metric | Mean (dB) | Std (dB) | n tracks |
+|---|---|---|---|---|---|
+| _filled by `just bench-sep`_ | | | | | |
+
+(See also `results/separation/table.md`.)
+
+### Protocol — chord detection
+
+* **Dataset**: ChordETA corpus when its distribution URL is available
+  (`scripts/download_chords.py --source chordeta --url …`); otherwise the
+  McGill Billboard annotations (`--source billboard`, `billboard-2.0.1-lab`,
+  URL pinned as in mirdata 1.0.0) with user-supplied audio via `--audio-dir`.
+  Audio and annotations stay outside git. If a source URL moves, the download
+  script fails with an explicit message instead of using a stale mirror.
+* **Models**: madmom DeepChroma (baseline, bundled weights) and ChordMini
+  ChordNet / 2E1D (`chordmini_chordnet`, grand vocabulary, weights
+  auto-downloaded). ChordFormer is excluded: no public weights were found.
+* **Conditions** (both reported): chords on the **full mix**, and chords on the
+  **`other` stem** separated by `htdemucs` — this measures how much separation
+  helps (or hurts) chord recognition.
+* **Metrics**: Chord Symbol Recall (CSR — for each reference segment, the
+  estimated segment with maximal overlap must carry the same label; CSR is the
+  duration-weighted fraction of correct reference segments) and frame-wise
+  accuracy on a 10 ms grid; each reported separately for the **majmin**
+  vocabulary (root + maj/min by third, MIREX-style) and the **full** grand
+  vocabulary (normalized `root:quality`). Internal implementation, unit-tested
+  on known cases; `mir_eval.chord` cross-check available with the bench group.
+  Mean ± std over tracks, per (model × condition × vocabulary × metric).
+* **Runner**: `scripts/bench_chords.py` → `results/chords/results.json` →
+  `results/chords/table.md`.
+
+| Model | Condition | Vocabulary | Metric | Mean | Std | n tracks |
+|---|---|---|---|---|---|---|
+| _filled by `just bench-chords`_ | | | | | | |
+
+(See also `results/chords/table.md`.)
+
+---
+
 ## 🧠 Notes
 
 * The application runs `demucs-infer` from the active Python environment.
