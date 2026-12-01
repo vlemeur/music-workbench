@@ -30,22 +30,6 @@ outputs/*
 !outputs/.gitkeep
 separated/
 
-# Benchmark datasets: everything under data/ is local-only (MUSDB18-HQ,
-# chord corpora, synthetic smoke fixtures). Only the .gitkeep is tracked.
-data/*
-!data/.gitkeep
-!data/external/
-data/external/*
-!data/external/.gitkeep
-
-# Benchmark results: raw JSON metrics, intermediate stems and logs stay local;
-# only the publishable markdown tables (results/<kind>/table.md) are tracked.
-results/*
-!results/*/
-results/*/*.json
-results/*/*.log
-results/*/.work/
-
 # === OS & editor ===
 .DS_Store
 Thumbs.db
@@ -62,6 +46,12 @@ Thumbs.db
 # === Audio files ===
 *.wav
 *.mp3
+
+# === Downloaded model weights (never commit binaries) ===
+*.ckpt
+*.pt
+*.pth
+*.onnx
 
 .streamlit_workdir
 

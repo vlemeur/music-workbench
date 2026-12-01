@@ -91,31 +91,3 @@ jobs:
             htmlcov/
           if-no-files-found: error
           retention-days: 30
-
-  bench-smoke:
-    # End-to-end smoke of the benchmark pipelines: 1 synthetic 6 s track each,
-    # lightest model only (htdemucs for separation, madmom for chords), no
-    # dataset download. Full benchmarks (`just bench-sep` / `just bench-chords`)
-    # take hours and are run manually by the maintainer, never in CI.
-    name: bench-smoke — end-to-end benchmark smoke tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v6
-      - uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: true
-      - name: Install system dependencies for python-rtmidi
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libasound2-dev libjack-jackd2-dev
-      - name: Sync locked environment
-        run: uv sync --locked
-      # Smoke mode needs no dataset and no bench dependency group: fixtures
-      # are synthesized, htdemucs/madmom weights download on first use.
-      - name: Smoke — stem separation benchmark
-        run: uv run --locked python scripts/bench_separation.py --smoke
-      - name: Smoke — chord detection benchmark
-        run: uv run --locked python scripts/bench_chords.py --smoke
-      - name: Render benchmark tables from smoke results
-        run: uv run --locked python scripts/render_bench_tables.py

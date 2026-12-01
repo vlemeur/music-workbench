@@ -1,4 +1,4 @@
-"""Stem separation: Demucs inference, WAV conversion guard, stem workspace helpers."""
+"""Stem separation: Demucs inference, WAV conversion guard, and stem workspace helpers."""
 
 from music_workbench.separation.demucs import (
     CONVERSION_BLOCKSIZE,
@@ -30,6 +30,3 @@ __all__ = [
     "run_split",
     "zip_stems",
 ]
-
-# The benchmark submodule is imported lazily (it pulls heavy engines only at
-# call time), so it is not re-exported here to keep `import music_workbench` light.

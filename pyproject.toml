@@ -42,18 +42,6 @@ dev = [
     "ruff>=0.4.10",
     "ty>=0.0.1",
 ]
-# Benchmark-only stack. NOT installed by default (`uv sync --locked` in CI
-# skips it): install with `uv sync --locked --group bench` before running the
-# full benchmarks (`just bench-sep` / `just bench-chords` without --smoke).
-# The --smoke paths only need the main dependencies (demucs-infer + madmom).
-bench = [
-    # RoFormer-family separators (BS-RoFormer, Mel-Band RoFormer checkpoints).
-    "audio-separator>=0.49,<0.50",
-    # Reference SDR implementation for the separation benchmark (BSS Eval v4).
-    "museval>=0.4",
-    # Reference chord metrics (cross-check of the internal CSR implementation).
-    "mir_eval>=0.8",
-]
 
 [build-system]
 requires = ["setuptools", "wheel"]
