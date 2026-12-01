@@ -14,6 +14,10 @@ setup:
     uv sync --locked
     {{PREK}} install
 
+# Synchronize runtime and development dependencies from the lockfile
+sync:
+    uv sync --locked
+
 # Run the Streamlit application locally
 run:
     {{PYTHON}} -m streamlit run {{STREAMLIT_APP}}
