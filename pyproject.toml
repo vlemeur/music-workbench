@@ -96,3 +96,9 @@ testpaths = ["tests"]
 markers = [
     "slow: slow tests (Demucs inference, model downloads); excluded in CI via -m 'not slow'",
 ]
+
+# ---------------------
+# Coverage
+# ---------------------
+[tool.coverage.run]
+source = ["src/music_workbench"]

@@ -1,43 +1,48 @@
-minimum_prek_version = "0.5.10"
-default_stages = ["pre-commit"]
+[[repos]]
+repo = "https://github.com/astral-sh/ruff-pre-commit"
+rev = "v0.14.10"
+
+[[repos.hooks]]
+id = "ruff-check"
+args = ["--fix", "--show-fixes"]
+
+[[repos.hooks]]
+id = "ruff-format"
 
 [[repos]]
-repo = "builtin"
-hooks = [
-    # reports/ holds generated eval reports (up to ~550 KB, copied verbatim by
-    # `just publish-reports`, never hand-edited) — exempt from the size cap.
-    { id = "check-added-large-files", exclude = "^reports/" },
-    { id = "check-json" },
-    { id = "check-merge-conflict" },
-    { id = "check-toml" },
-    { id = "check-yaml" },
-    { id = "detect-private-key" },
-    { id = "end-of-file-fixer" },
-    { id = "trailing-whitespace" },
-]
+repo = "https://github.com/pre-commit/pre-commit-hooks"
+rev = "v6.0.0"
 
-# Use the versions in uv.lock for both local development and CI.
+[[repos.hooks]]
+id = "check-added-large-files"
+
+[[repos.hooks]]
+id = "check-json"
+
+[[repos.hooks]]
+id = "check-merge-conflict"
+
+[[repos.hooks]]
+id = "check-toml"
+
+[[repos.hooks]]
+id = "check-yaml"
+
+[[repos.hooks]]
+id = "detect-private-key"
+
+[[repos.hooks]]
+id = "end-of-file-fixer"
+
+[[repos.hooks]]
+id = "trailing-whitespace"
+
 [[repos]]
 repo = "local"
 
 [[repos.hooks]]
-id = "ruff-check"
-name = "ruff check"
-entry = "uv run --locked ruff check --fix"
-language = "system"
-types_or = ["python", "pyi", "jupyter"]
-
-[[repos.hooks]]
-id = "ruff-format"
-name = "ruff format"
-entry = "uv run --locked ruff format"
-language = "system"
-types_or = ["python", "pyi", "jupyter"]
-
-[[repos.hooks]]
 id = "ty"
-name = "ty check"
-entry = "uv run --locked ty check"
+name = "ty (type check)"
+entry = "uv run --locked ty check src scripts tests"
 language = "system"
-types_or = ["python", "pyi"]
 pass_filenames = false

@@ -2,47 +2,92 @@ name: CI
 
 on:
   push:
-    branches: [main, cleanup_work]
-  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  lint-and-test:
-    runs-on: ubuntu-latest
+  prek:
+    name: prek — lint, types, file checks
+    # Pinned runner image: ubuntu-latest migrates over time (Ubuntu 26 in
+    # 2026-10); bump deliberately instead of floating. Lint-only job.
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
+      # v6/v7 target Node 24; older majors emit deprecation warnings.
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
-
       # python-rtmidi ships no cp314 wheel: it builds from source and needs
       # the ALSA/JACK development headers.
       - name: Install system dependencies for python-rtmidi
         run: |
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libjack-jackd2-dev
-
-      - name: Install dependencies (locked)
+      # Reproducible environment: Python pinned by .python-version (3.14),
+      # dependencies pinned by uv.lock (--locked fails if the lock is stale).
+      - name: Sync locked environment
         run: uv sync --locked
+      # One step per hook id from prek.toml — same hooks as the local
+      # pre-commit gate, but each gets its own CI log.
+      - name: ruff check
+        run: uv run --locked prek run ruff-check --all-files
+      - name: ruff format
+        run: uv run --locked prek run ruff-format --all-files
+      - name: ty (type check)
+        run: uv run --locked prek run ty --all-files
+      - name: check added large files
+        run: uv run --locked prek run check-added-large-files --all-files
+      - name: check json
+        run: uv run --locked prek run check-json --all-files
+      - name: check merge conflicts
+        run: uv run --locked prek run check-merge-conflict --all-files
+      - name: check toml
+        run: uv run --locked prek run check-toml --all-files
+      - name: check yaml
+        run: uv run --locked prek run check-yaml --all-files
+      - name: detect private keys
+        run: uv run --locked prek run detect-private-key --all-files
+      - name: fix end of files
+        run: uv run --locked prek run end-of-file-fixer --all-files
+      - name: trim trailing whitespace
+        run: uv run --locked prek run trailing-whitespace --all-files
 
-      - name: Ruff check
-        run: uv run ruff check .
-
-      - name: Ruff format check
-        run: uv run ruff format --check .
-
-      - name: Type check (ty)
-        run: uv run ty check src scripts tests
-
-      - name: Pytest (fast tests only, slow excluded)
-        run: uv run pytest tests/ -v -m "not slow" --cov=src/music_workbench --cov-report=term --cov-report=xml:coverage.xml
-
+  pytest:
+    name: pytest — fast test suite (slow excluded)
+    # Same pinned runner as the prek job (see above).
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      # python-rtmidi ships no cp314 wheel: it builds from source and needs
+      # the ALSA/JACK development headers.
+      - name: Install system dependencies for python-rtmidi
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libjack-jackd2-dev
+      # Reproducible environment: Python pinned by .python-version (3.14),
+      # dependencies pinned by uv.lock (--locked fails if the lock is stale).
+      - name: Sync locked environment
+        run: uv sync --locked
+      # Slow tests (Demucs inference, model downloads) are excluded in CI:
+      # they need network and GPU-scale runtimes.
+      - name: Run tests with coverage
+        run: uv run --locked pytest -m "not slow" --cov --cov-report=term-missing --cov-report=xml:coverage.xml --cov-report=html:htmlcov
+      # Downloadable from the run's "Artifacts" section: coverage.xml (for
+      # external reporters) + htmlcov/ (browsable line-by-line report).
       - name: Upload coverage report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: coverage-report
           path: |
             coverage.xml
-            .coverage
+            htmlcov/
+          if-no-files-found: error
+          retention-days: 30
