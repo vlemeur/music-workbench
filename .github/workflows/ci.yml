@@ -17,6 +17,13 @@ jobs:
         with:
           enable-cache: true
 
+      # python-rtmidi ships no cp314 wheel: it builds from source and needs
+      # the ALSA/JACK development headers.
+      - name: Install system dependencies for python-rtmidi
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libjack-jackd2-dev
+
       - name: Install dependencies (locked)
         run: uv sync --locked
 
