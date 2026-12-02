@@ -870,12 +870,20 @@ def _render_split_tab(model: str, backend: str = "demucs") -> None:
             st.write(
                 f"Splitting with model {model}… this can take a while depending on your CPU/GPU."
             )
+            progress_bar = st.progress(0.0)
+            progress_text = st.empty()
+
+            def _on_progress(fraction: float) -> None:
+                progress_bar.progress(min(max(fraction, 0.0), 1.0))
+                progress_text.write(f"Progress: {min(max(fraction, 0.0), 1.0):.0%}")
+
             try:
                 stems_dir = run_split(
                     audio_path=audio_path,
                     output_dir=OUTPUT_DIR,
                     model=model,
                     backend=backend,
+                    progress_callback=_on_progress if backend == "bs-roformer" else None,
                 )
             except (subprocess.CalledProcessError, FileNotFoundError, OSError, ValueError) as exc:
                 status.update(label="Failed", state="error", expanded=True)

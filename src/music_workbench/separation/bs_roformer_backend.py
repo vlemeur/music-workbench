@@ -8,6 +8,7 @@ live in the git-ignored ``.cache/msst/models/`` and are fetched by
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -67,11 +68,17 @@ def run_bs_roformer(
     model_id: str = DEFAULT_BS_ROFORMER_MODEL,
     device: str = "auto",
     bigshifts: int = 1,
+    progress_callback: Callable[[float], None] | None = None,
+    batch_size: int | None = None,
 ) -> Path | None:
     """Separate one audio file with a vendored MSST BS-RoFormer checkpoint.
 
     Returns the directory containing the stem WAVs, or None on failure (check
     the logs; a missing checkpoint is reported with the download command).
+    ``progress_callback`` receives the fraction completed in [0, 1].
+    ``batch_size`` optionally overrides ``inference.batch_size`` from the yaml
+    config (upstream ships 1; values 2-4 batch chunk forwards and speed up
+    GPU/MPS inference without changing the math in eval mode).
     """
     if model_id not in BS_ROFORMER_MODELS:
         raise ValueError(
@@ -89,6 +96,10 @@ def run_bs_roformer(
         return None
 
     config = load_config(config_path)
+    if batch_size is not None and batch_size > 0:
+        inference_cfg = dict(config.get("inference", {}))
+        inference_cfg["batch_size"] = int(batch_size)
+        config = {**config, "inference": inference_cfg}
     model_type = model_type_from_config(config, default=spec.arch)
     sample_rate = sample_rate_from_config(config)
 
@@ -126,8 +137,15 @@ def run_bs_roformer(
         resolved_device,
     )
     try:
-        model, config = load_model_from_files(model_type, config_path, ckpt_path, resolved_device)
-        stems = separate(model, config, mix, device=resolved_device, bigshifts=bigshifts)
+        model, _ = load_model_from_files(model_type, config_path, ckpt_path, resolved_device)
+        stems = separate(
+            model,
+            config,
+            mix,
+            device=resolved_device,
+            bigshifts=bigshifts,
+            progress_callback=progress_callback,
+        )
     except Exception as exc:
         logger.exception("❌ BS-RoFormer inference failed for %s: %s", file_path.name, exc)
         return None

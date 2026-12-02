@@ -8,6 +8,7 @@ denormalization. No training framework, no TTA, no multi-GPU.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -162,6 +163,7 @@ def demix(
     mix: np.ndarray,
     device: torch.device,
     instruments: list[str],
+    progress_callback: Callable[[float], None] | None = None,
 ) -> dict[str, np.ndarray]:
     """Chunked overlap-add separation of a (channels, time) float32 mix.
 
@@ -169,7 +171,8 @@ def demix(
     ``inference.chunk_size`` (fallback ``audio.chunk_size``), ``num_overlap``
     from ``inference.num_overlap``, reflect border padding, linear-fade
     windowing with first/last chunk overrides, and a normalized accumulation
-    counter.
+    counter. ``progress_callback`` (optional) is called after each processed
+    batch with the fraction of the mix covered so far, in [0, 1].
     """
     mix_t = torch.tensor(np.asarray(mix), dtype=torch.float32)
 
@@ -240,6 +243,9 @@ def demix(
                 batch_data.clear()
                 batch_locations.clear()
 
+                if progress_callback is not None:
+                    progress_callback(min(i, mix_t.shape[1]) / mix_t.shape[1])
+
         # Compute final estimated sources
         estimated_sources = result.div_(counter)
 
@@ -258,11 +264,13 @@ def separate(
     mix: np.ndarray,
     device: str | torch.device = "cpu",
     bigshifts: int = 1,
+    progress_callback: Callable[[float], None] | None = None,
 ) -> dict[str, np.ndarray]:
     """Full upstream pipeline: optional normalization, (bigshifts) demix, denorm.
 
     ``mix`` is a float32 array of shape (channels, time). Returns a dict
-    {instrument: (channels, time) float32}.
+    {instrument: (channels, time) float32}. ``progress_callback`` (optional)
+    receives the overall fraction completed in [0, 1], across all shifts.
     """
     torch_device = torch.device(device)
     instruments = instruments_from_config(config)
@@ -287,7 +295,14 @@ def separate(
             shifted_mix = mix
 
         normed, norm_params = normalize_audio(shifted_mix) if normalize else (shifted_mix, None)
-        sources = demix(config, model, normed, torch_device, instruments)
+        if progress_callback is None:
+            shift_callback = None
+        else:
+
+            def shift_callback(f: float, shift_index: int = shift_index) -> None:
+                progress_callback((shift_index + f) / bigshifts)
+
+        sources = demix(config, model, normed, torch_device, instruments, shift_callback)
         if normalize and norm_params is not None:
             sources = {k: denormalize_audio(v, norm_params) for k, v in sources.items()}
 
@@ -298,6 +313,8 @@ def separate(
             }
         results.append(sources)
 
+    if progress_callback is not None:
+        progress_callback(1.0)
     if bigshifts == 1:
         return results[0]
     return {k: np.mean([r[k] for r in results], axis=0) for k in results[0]}

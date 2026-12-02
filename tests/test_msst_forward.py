@@ -239,6 +239,19 @@ def test_separate_end_to_end_tiny_model() -> None:
         assert np.isfinite(stem).all()
 
 
+def test_separate_reports_monotonic_progress_ending_at_one() -> None:
+    model = _tiny_bs_roformer(num_stems=4).eval()
+    config = _tiny_config(["bass", "drums", "other", "vocals"])
+    rng = np.random.default_rng(2)
+    mix = (0.1 * rng.standard_normal((2, 5000))).astype("float32")
+    fractions: list[float] = []
+    separate(model, config, mix, device="cpu", progress_callback=fractions.append)
+    assert len(fractions) > 1
+    assert fractions[-1] == 1.0
+    assert all(0.0 <= f <= 1.0 for f in fractions)
+    assert fractions == sorted(fractions)
+
+
 # ---------------------------------------------------------------------------
 # config loading
 # ---------------------------------------------------------------------------
