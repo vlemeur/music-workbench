@@ -89,7 +89,7 @@ def main() -> None:
     args = parser.parse_args()
 
     # Find stems directory
-    output_root = Path("outputs")
+    output_root = Path(".workspace") / "outputs"
     stems_dir = find_stems_dir(output_root, args.track, args.model)
 
     if stems_dir is None:

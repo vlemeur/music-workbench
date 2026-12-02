@@ -21,7 +21,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=Path("outputs") / "chord_benchmark",
+        default=Path(".workspace") / "outputs" / "chord_benchmark",
         help="Directory where backend .lab files will be written",
     )
     return parser
