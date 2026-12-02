@@ -1,8 +1,8 @@
 import argparse
 from pathlib import Path
 
+from music_workbench.chords.benchmark import benchmark_chord_detection
 from music_workbench.chords.detection import list_chord_detection_backends
-from music_workbench.chords.inspection import benchmark_chord_detection
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -21,7 +21,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=Path("outputs") / "chord_benchmark",
+        default=Path(".workspace") / "outputs" / "chord_benchmark",
         help="Directory where backend .lab files will be written",
     )
     return parser

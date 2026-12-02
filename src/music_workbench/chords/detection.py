@@ -4,7 +4,6 @@ import logging
 import os
 import subprocess
 import sys
-import time
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -64,20 +63,6 @@ class ChordDetectionBackend:
     label: str
     description: str
     supports_local_inference: bool
-
-
-@dataclass(frozen=True)
-class ChordBenchmarkResult:
-    """Summary of one backend run during a benchmark."""
-
-    backend_id: str
-    label: str
-    output_lab: Path | None
-    runtime_s: float
-    segment_count: int
-    unique_label_count: int
-    success: bool
-    error: str | None = None
 
 
 BACKENDS: tuple[ChordDetectionBackend, ...] = (
@@ -634,59 +619,3 @@ def predict_chords_from_wave(
     except Exception as exc:
         logger.error("❌ Failed to predict chords for %s with %s: %s", input_wav.name, method, exc)
         raise RuntimeError(f"Chord prediction failed with backend {method}: {exc}") from exc
-
-
-def run_chord_benchmark(
-    input_wav: Path,
-    output_dir: Path,
-    backend_ids: list[str],
-) -> list[ChordBenchmarkResult]:
-    """Run several backends on the same file and return lightweight benchmark summaries."""
-    results: list[ChordBenchmarkResult] = []
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    for backend_id in backend_ids:
-        backend = get_chord_detection_backend(backend_id)
-        output_lab = output_dir / f"chords_{backend_id}.lab"
-        start = time.perf_counter()
-        try:
-            predict_chords_from_wave(input_wav=input_wav, output_lab=output_lab, method=backend_id)
-            runtime_s = time.perf_counter() - start
-            labels = set()
-            segment_count = 0
-            for raw_line in output_lab.read_text(encoding="utf-8").splitlines():
-                line = raw_line.strip()
-                if not line:
-                    continue
-                parts = line.split()
-                if len(parts) < 3:
-                    continue
-                segment_count += 1
-                labels.add(parts[2])
-            results.append(
-                ChordBenchmarkResult(
-                    backend_id=backend_id,
-                    label=backend.label,
-                    output_lab=output_lab,
-                    runtime_s=runtime_s,
-                    segment_count=segment_count,
-                    unique_label_count=len(labels),
-                    success=True,
-                )
-            )
-        except Exception as exc:
-            runtime_s = time.perf_counter() - start
-            results.append(
-                ChordBenchmarkResult(
-                    backend_id=backend_id,
-                    label=backend.label,
-                    output_lab=output_lab if output_lab.exists() else None,
-                    runtime_s=runtime_s,
-                    segment_count=0,
-                    unique_label_count=0,
-                    success=False,
-                    error=str(exc),
-                )
-            )
-
-    return results

@@ -18,7 +18,7 @@ reports SDR per stem vs the MoisesDB ground truth (museval, BSS Eval v4) plus
 wall time and real-time factor. "other" reference is the residual of the mix
 minus the named stems. The piano SDR is highlighted (it matters most here).
 
-Output: a markdown table on stdout + docs/eval/bench_stems_moisesdb.json.
+Output: a markdown table on stdout + docs/bench/bench_stems_moisesdb.json.
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ TRACK_ID = "0e0d57cd-8662-4091-86d4-ed3e35d04ef6"
 MOISESDB_ROOT = Path(".cache") / "moisesdb" / "moisesdb_v0.1"
 EXCERPT_DIR = Path("bench") / "moisesdb_excerpt"  # persisted (FLAC)
 CACHE_EXCERPT_DIR = Path(".cache") / "bench" / "moisesdb_excerpt"  # git-ignored fallback
-REPORT_PATH = Path("docs") / "eval" / "bench_stems_moisesdb.json"
+REPORT_PATH = Path("docs") / "bench" / "bench_stems_moisesdb.json"
 
 NAMED_STEMS: tuple[str, ...] = ("vocals", "drums", "bass", "guitar", "piano")
 

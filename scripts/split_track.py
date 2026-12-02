@@ -9,8 +9,8 @@ from music_workbench.separation.demucs import (
     run_demucs,
 )
 
-AUDIO_DIR = Path("audio")
-OUTPUT_DIR = Path("outputs")
+AUDIO_DIR = Path(".workspace") / "uploads"
+OUTPUT_DIR = Path(".workspace") / "outputs"
 TRY_FILTERS_OTHERS = False
 
 

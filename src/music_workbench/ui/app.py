@@ -17,13 +17,15 @@ import plotly.graph_objects as go
 import streamlit as st
 import streamlit.components.v1 as components
 
+from music_workbench.chords.benchmark import (
+    benchmark_chord_detection,
+    compute_chord_label_agreement,
+)
 from music_workbench.chords.detection import (
     get_chord_detection_backend,
     list_chord_detection_backends,
 )
 from music_workbench.chords.inspection import (
-    benchmark_chord_detection,
-    compute_chord_label_agreement,
     extract_wav_clip_bytes,
     load_waveform_for_plot,
     predict_chords_for_stem,
@@ -62,7 +64,7 @@ from music_workbench.separation.workspace import list_stems_wav, read_stems, run
 
 APP_TITLE: str = "🎵 Music Workbench"
 
-WORK_DIR: Path = Path(".streamlit_workdir")
+WORK_DIR: Path = Path(".workspace")
 UPLOAD_DIR: Path = WORK_DIR / "uploads"
 OUTPUT_DIR: Path = WORK_DIR / "outputs"
 
@@ -903,7 +905,7 @@ def _render_split_tab(model: str, backend: str = "demucs") -> None:
                 else:
                     st.error(
                         f"Stem separation finished, but stems were not found for model {model}. "
-                        "Inspect .streamlit_workdir/outputs to verify the output layout."
+                        "Inspect .workspace/outputs to verify the output layout."
                     )
                 return
 
