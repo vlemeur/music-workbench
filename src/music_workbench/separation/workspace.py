@@ -1,15 +1,22 @@
 from __future__ import annotations
 
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 
+from music_workbench.separation.bs_roformer_backend import (
+    run_bs_roformer,
+)
 from music_workbench.separation.demucs import run_demucs
+
+SEPARATION_BACKENDS: tuple[str, ...] = ("demucs", "bs-roformer")
 
 
 def run_split(
     audio_path: Path,
     output_dir: Path,
     model: str = "htdemucs",
+    backend: str = "demucs",
     segment: int = 7,
     device: str = "auto",
     two_stems: str | None = None,
@@ -17,9 +24,20 @@ def run_split(
     shifts: int = 1,
     mp3: bool = False,
     mp3_bitrate: int = 320,
+    progress_callback: Callable[[float], None] | None = None,
 ) -> Path | None:
-    """Run stem separation on one file."""
+    """Run stem separation on one file with the selected backend."""
     output_dir.mkdir(parents=True, exist_ok=True)
+    if backend == "bs-roformer":
+        return run_bs_roformer(
+            file_path=audio_path,
+            output_dir=output_dir,
+            model_id=model,
+            device=device,
+            progress_callback=progress_callback,
+        )
+    if backend != "demucs":
+        raise ValueError(f"Unsupported separation backend: {backend!r}")
     return run_demucs(
         file_path=audio_path,
         output_dir=output_dir,

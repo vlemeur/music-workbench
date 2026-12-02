@@ -1,0 +1,12 @@
+{
+  "track_id": "0e0d57cd-8662-4091-86d4-ed3e35d04ef6",
+  "song": "The Best In Me",
+  "artist": "Firefly",
+  "genre": "bossa_nova",
+  "source": ".cache/moisesdb/moisesdb_v0.1/0e0d57cd-8662-4091-86d4-ed3e35d04ef6/mixture.wav",
+  "source_sha256": "c062562e637237f742d9ed960e1951733324faa37cbfd743799846cc87e9e3a1",
+  "sample_rate": 44100,
+  "start_s": 86.65705215419501,
+  "seconds": 60.0,
+  "generated_at": "2026-12-02T13:54:58+00:00"
+}

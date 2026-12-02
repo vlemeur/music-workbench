@@ -1,0 +1,666 @@
+{
+  "protocol": {
+    "dataset": "MUSDB18 7s WAV sample (Zenodo record 3270814, MUSDB18-7-WAV.zip, md5 567eb10cdc21942bae7623b591b89283)",
+    "subset": "test",
+    "n_tracks": 10,
+    "metric": "SDR (dB) per stem via museval (BSS Eval v4), mean over frames",
+    "device": "auto",
+    "models": [
+      {
+        "model_id": "htdemucs",
+        "engine": "demucs-infer",
+        "checkpoint": "htdemucs"
+      },
+      {
+        "model_id": "htdemucs_ft",
+        "engine": "demucs-infer",
+        "checkpoint": "htdemucs_ft"
+      }
+    ],
+    "git_revision": "00d25fedb0d2cbb068089d874b7f6afa4485f693",
+    "package_versions": {
+      "demucs-infer": "4.2.2",
+      "bs-roformer": "not-installed",
+      "museval": "0.4.1",
+      "torch": "2.13.0",
+      "numpy": "2.5.4"
+    },
+    "generated_at": "2026-12-01T17:19:32+00:00"
+  },
+  "records": [
+    {
+      "model": "htdemucs",
+      "stem": "vocals",
+      "track": "AM Contra - Heart Peripheral",
+      "sdr_db": 11.64325208410454,
+      "runtime_s": 0.0
+    },
+    {
+      "model": "htdemucs",
+      "stem": "drums",
+      "track": "AM Contra - Heart Peripheral",
+      "sdr_db": 7.758766045088396,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "bass",
+      "track": "AM Contra - Heart Peripheral",
+      "sdr_db": 1.8866914205252225,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "other",
+      "track": "AM Contra - Heart Peripheral",
+      "sdr_db": -2.398970550355747,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "vocals",
+      "track": "AM Contra - Heart Peripheral",
+      "sdr_db": 11.971354807844282,
+      "runtime_s": 0.0
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "drums",
+      "track": "AM Contra - Heart Peripheral",
+      "sdr_db": 8.11565731800362,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "bass",
+      "track": "AM Contra - Heart Peripheral",
+      "sdr_db": 1.9344793954276578,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "other",
+      "track": "AM Contra - Heart Peripheral",
+      "sdr_db": -3.6270871292465463,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "vocals",
+      "track": "Al James - Schoolboy Facination",
+      "sdr_db": 9.442051876086214,
+      "runtime_s": 2.7
+    },
+    {
+      "model": "htdemucs",
+      "stem": "drums",
+      "track": "Al James - Schoolboy Facination",
+      "sdr_db": 6.852792940788754,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "bass",
+      "track": "Al James - Schoolboy Facination",
+      "sdr_db": 15.318805571021969,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "other",
+      "track": "Al James - Schoolboy Facination",
+      "sdr_db": 5.380242869337116,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "vocals",
+      "track": "Al James - Schoolboy Facination",
+      "sdr_db": 9.63547176311643,
+      "runtime_s": 6.0
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "drums",
+      "track": "Al James - Schoolboy Facination",
+      "sdr_db": 7.233167905948924,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "bass",
+      "track": "Al James - Schoolboy Facination",
+      "sdr_db": 15.220392960665446,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "other",
+      "track": "Al James - Schoolboy Facination",
+      "sdr_db": 5.4705169434400505,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "vocals",
+      "track": "Angels In Amplifiers - I'm Alright",
+      "sdr_db": 11.806511071946204,
+      "runtime_s": 1.6
+    },
+    {
+      "model": "htdemucs",
+      "stem": "drums",
+      "track": "Angels In Amplifiers - I'm Alright",
+      "sdr_db": 8.357981122084976,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "bass",
+      "track": "Angels In Amplifiers - I'm Alright",
+      "sdr_db": 9.365760521276275,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "other",
+      "track": "Angels In Amplifiers - I'm Alright",
+      "sdr_db": 7.148637731309203,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "vocals",
+      "track": "Angels In Amplifiers - I'm Alright",
+      "sdr_db": 12.010391287121076,
+      "runtime_s": 5.8
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "drums",
+      "track": "Angels In Amplifiers - I'm Alright",
+      "sdr_db": 8.434324345520253,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "bass",
+      "track": "Angels In Amplifiers - I'm Alright",
+      "sdr_db": 9.537452994622498,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "other",
+      "track": "Angels In Amplifiers - I'm Alright",
+      "sdr_db": 7.293291911442905,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "vocals",
+      "track": "Arise - Run Run Run",
+      "sdr_db": 9.26486036856683,
+      "runtime_s": 1.6
+    },
+    {
+      "model": "htdemucs",
+      "stem": "drums",
+      "track": "Arise - Run Run Run",
+      "sdr_db": -3.5277307544710226,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "bass",
+      "track": "Arise - Run Run Run",
+      "sdr_db": 11.571415588944893,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "other",
+      "track": "Arise - Run Run Run",
+      "sdr_db": 5.331006654964901,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "vocals",
+      "track": "Arise - Run Run Run",
+      "sdr_db": 9.710941720251133,
+      "runtime_s": 5.8
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "drums",
+      "track": "Arise - Run Run Run",
+      "sdr_db": -3.448229896007744,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "bass",
+      "track": "Arise - Run Run Run",
+      "sdr_db": 12.873411960801086,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "other",
+      "track": "Arise - Run Run Run",
+      "sdr_db": 5.503147144279876,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "vocals",
+      "track": "BKS - Bulldozer",
+      "sdr_db": 7.157558192128887,
+      "runtime_s": 1.6
+    },
+    {
+      "model": "htdemucs",
+      "stem": "drums",
+      "track": "BKS - Bulldozer",
+      "sdr_db": 10.252669590796282,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "bass",
+      "track": "BKS - Bulldozer",
+      "sdr_db": 7.986336325854034,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "other",
+      "track": "BKS - Bulldozer",
+      "sdr_db": 3.323545761701686,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "vocals",
+      "track": "BKS - Bulldozer",
+      "sdr_db": 7.501958355974482,
+      "runtime_s": 5.8
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "drums",
+      "track": "BKS - Bulldozer",
+      "sdr_db": 10.62381817531968,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "bass",
+      "track": "BKS - Bulldozer",
+      "sdr_db": 8.702253113898303,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "other",
+      "track": "BKS - Bulldozer",
+      "sdr_db": 3.857422965433977,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "vocals",
+      "track": "BKS - Too Much",
+      "sdr_db": 11.82961420932736,
+      "runtime_s": 1.6
+    },
+    {
+      "model": "htdemucs",
+      "stem": "drums",
+      "track": "BKS - Too Much",
+      "sdr_db": 10.398860611925581,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "bass",
+      "track": "BKS - Too Much",
+      "sdr_db": 13.980404271471292,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "other",
+      "track": "BKS - Too Much",
+      "sdr_db": 6.66310627126601,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "vocals",
+      "track": "BKS - Too Much",
+      "sdr_db": 11.941859726030888,
+      "runtime_s": 5.9
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "drums",
+      "track": "BKS - Too Much",
+      "sdr_db": 10.787837118102974,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "bass",
+      "track": "BKS - Too Much",
+      "sdr_db": 14.249185356866974,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "other",
+      "track": "BKS - Too Much",
+      "sdr_db": 6.49678449757439,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "vocals",
+      "track": "Ben Carrigan - We'll Talk About It All Tonight",
+      "sdr_db": 5.8093329932378595,
+      "runtime_s": 1.7
+    },
+    {
+      "model": "htdemucs",
+      "stem": "drums",
+      "track": "Ben Carrigan - We'll Talk About It All Tonight",
+      "sdr_db": 9.779305071466112,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "bass",
+      "track": "Ben Carrigan - We'll Talk About It All Tonight",
+      "sdr_db": 12.946056905609368,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "other",
+      "track": "Ben Carrigan - We'll Talk About It All Tonight",
+      "sdr_db": 3.7905332336712476,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "vocals",
+      "track": "Ben Carrigan - We'll Talk About It All Tonight",
+      "sdr_db": 6.254565999236984,
+      "runtime_s": 5.9
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "drums",
+      "track": "Ben Carrigan - We'll Talk About It All Tonight",
+      "sdr_db": 10.122808788772241,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "bass",
+      "track": "Ben Carrigan - We'll Talk About It All Tonight",
+      "sdr_db": 13.050253394548259,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "other",
+      "track": "Ben Carrigan - We'll Talk About It All Tonight",
+      "sdr_db": 4.150261327103033,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "vocals",
+      "track": "Bobby Nobody - Stitch Up",
+      "sdr_db": 8.884570229333619,
+      "runtime_s": 1.6
+    },
+    {
+      "model": "htdemucs",
+      "stem": "drums",
+      "track": "Bobby Nobody - Stitch Up",
+      "sdr_db": 6.087296637695017,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "bass",
+      "track": "Bobby Nobody - Stitch Up",
+      "sdr_db": 5.472138767732561,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "other",
+      "track": "Bobby Nobody - Stitch Up",
+      "sdr_db": 5.638148099716841,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "vocals",
+      "track": "Bobby Nobody - Stitch Up",
+      "sdr_db": 9.40424845927522,
+      "runtime_s": 5.9
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "drums",
+      "track": "Bobby Nobody - Stitch Up",
+      "sdr_db": 6.926165650847029,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "bass",
+      "track": "Bobby Nobody - Stitch Up",
+      "sdr_db": 6.393812803150474,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "other",
+      "track": "Bobby Nobody - Stitch Up",
+      "sdr_db": 6.1257810416932195,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "vocals",
+      "track": "Buitraker - Revo X",
+      "sdr_db": 2.583796346474455,
+      "runtime_s": 1.6
+    },
+    {
+      "model": "htdemucs",
+      "stem": "drums",
+      "track": "Buitraker - Revo X",
+      "sdr_db": 15.516057270217305,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "bass",
+      "track": "Buitraker - Revo X",
+      "sdr_db": 11.098617469769989,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "other",
+      "track": "Buitraker - Revo X",
+      "sdr_db": 6.554179662329844,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "vocals",
+      "track": "Buitraker - Revo X",
+      "sdr_db": 4.025997296637012,
+      "runtime_s": 5.9
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "drums",
+      "track": "Buitraker - Revo X",
+      "sdr_db": 15.531751500534451,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "bass",
+      "track": "Buitraker - Revo X",
+      "sdr_db": 11.053834377121596,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "other",
+      "track": "Buitraker - Revo X",
+      "sdr_db": 6.8685226020933365,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "vocals",
+      "track": "Carlos Gonzalez - A Place For Us",
+      "sdr_db": 6.680236363962328,
+      "runtime_s": 1.6
+    },
+    {
+      "model": "htdemucs",
+      "stem": "drums",
+      "track": "Carlos Gonzalez - A Place For Us",
+      "sdr_db": 4.964011071819857,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "bass",
+      "track": "Carlos Gonzalez - A Place For Us",
+      "sdr_db": -8.354329891805373,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs",
+      "stem": "other",
+      "track": "Carlos Gonzalez - A Place For Us",
+      "sdr_db": 3.2080896700373924,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "vocals",
+      "track": "Carlos Gonzalez - A Place For Us",
+      "sdr_db": 6.939431464966691,
+      "runtime_s": 5.9
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "drums",
+      "track": "Carlos Gonzalez - A Place For Us",
+      "sdr_db": 4.891635976263791,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "bass",
+      "track": "Carlos Gonzalez - A Place For Us",
+      "sdr_db": -7.120311840972723,
+      "runtime_s": null
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "other",
+      "track": "Carlos Gonzalez - A Place For Us",
+      "sdr_db": 3.468768987801256,
+      "runtime_s": null
+    }
+  ],
+  "aggregated": [
+    {
+      "model": "htdemucs",
+      "stem": "bass",
+      "metric": "SDR (dB)",
+      "mean": 8.127189695040023,
+      "std": 7.063839964548762,
+      "n": 10,
+      "runtime_s_mean": 1.7333333333333334
+    },
+    {
+      "model": "htdemucs",
+      "stem": "drums",
+      "metric": "SDR (dB)",
+      "mean": 7.644000960741126,
+      "std": 4.90448106215126,
+      "n": 10,
+      "runtime_s_mean": 1.7333333333333334
+    },
+    {
+      "model": "htdemucs",
+      "stem": "other",
+      "metric": "SDR (dB)",
+      "mean": 4.463851940397849,
+      "std": 2.785156949989703,
+      "n": 10,
+      "runtime_s_mean": 1.7333333333333334
+    },
+    {
+      "model": "htdemucs",
+      "stem": "vocals",
+      "metric": "SDR (dB)",
+      "mean": 8.51017837351683,
+      "std": 2.997657522781092,
+      "n": 10,
+      "runtime_s_mean": 1.7333333333333334
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "bass",
+      "metric": "SDR (dB)",
+      "mean": 8.589476451612956,
+      "std": 6.808032869610633,
+      "n": 10,
+      "runtime_s_mean": 5.877777777777777
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "drums",
+      "metric": "SDR (dB)",
+      "mean": 7.921893688330522,
+      "std": 4.9272046396916025,
+      "n": 10,
+      "runtime_s_mean": 5.877777777777777
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "other",
+      "metric": "SDR (dB)",
+      "mean": 4.56074102916155,
+      "std": 3.155281444399455,
+      "n": 10,
+      "runtime_s_mean": 5.877777777777777
+    },
+    {
+      "model": "htdemucs_ft",
+      "stem": "vocals",
+      "metric": "SDR (dB)",
+      "mean": 8.93962208804542,
+      "std": 2.715190812393336,
+      "n": 10,
+      "runtime_s_mean": 5.877777777777777
+    }
+  ]
+}

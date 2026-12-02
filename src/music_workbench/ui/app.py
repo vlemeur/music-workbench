@@ -50,7 +50,14 @@ from music_workbench.live_harmony.trainer import (
     render_played_chord_gallery,
     render_progression_svg,
 )
-from music_workbench.separation import DEFAULT_MODEL, DEMUCS_MODELS
+from music_workbench.separation import (
+    BS_ROFORMER_MODELS,
+    BS_ROFORMER_STEMS,
+    DEFAULT_BS_ROFORMER_MODEL,
+    DEMUCS_MODELS,
+    SEPARATION_BACKENDS,
+)
+from music_workbench.separation.bs_roformer_backend import missing_prerequisites
 from music_workbench.separation.workspace import list_stems_wav, read_stems, run_split, zip_stems
 
 APP_TITLE: str = "🎵 Music Workbench"
@@ -61,18 +68,35 @@ OUTPUT_DIR: Path = WORK_DIR / "outputs"
 
 SUPPORTED_EXT: set[str] = {".wav", ".mp3"}
 
-# Model-specific stems for Demucs v4
+# Model-specific stems for Demucs v4 and BS-RoFormer checkpoints
 MODEL_STEMS: dict[str, list[str]] = {
     "htdemucs": ["drums", "bass", "other", "vocals"],
     "htdemucs_ft": ["drums", "bass", "other", "vocals"],
     "htdemucs_6s": ["drums", "bass", "other", "vocals", "guitar", "piano"],
+    **BS_ROFORMER_STEMS,
 }
+
+BACKEND_MODEL_OPTIONS: dict[str, tuple[str, ...]] = {
+    "demucs": DEMUCS_MODELS,
+    "bs-roformer": BS_ROFORMER_MODELS,
+}
+
+BACKEND_MODEL_LABELS: dict[str, str] = {
+    "bs_roformer_4stem_musdb18": "BS-RoFormer 4 stems (MSST, MIT)",
+    "mvsep_bs_roformer_6stem": "BS-RoFormer 6 stems (MVSep) — default, best bench SDR",
+}
+
+# Default separation backend/model: the MVSep 6-stem BS-RoFormer won the
+# MoisesDB 60 s benchmark (README "Benchmark" section), piano SDR included.
+DEFAULT_SEP_BACKEND: str = "bs-roformer"
+DEFAULT_SEP_MODEL: str = DEFAULT_BS_ROFORMER_MODEL
 
 # Session state keys
 SESSION_KEY_STEMS_DIR: str = "stems_dir"
 SESSION_KEY_ZOOM_START_S: str = "zoom_start_s"
 SESSION_KEY_ZOOM_END_S: str = "zoom_end_s"
 SESSION_KEY_SELECTED_MODEL: str = "selected_model"
+SESSION_KEY_SEP_BACKEND: str = "sep_backend"
 SESSION_KEY_ACTIVE_WORKSPACE: str = "active_workspace"
 SESSION_KEY_CHORD_BACKEND: str = "chord_backend"
 SESSION_KEY_CHORD_BENCHMARK: str = "chord_benchmark"
@@ -282,7 +306,9 @@ def _init_session_state() -> None:
     if SESSION_KEY_ZOOM_END_S not in st.session_state:
         st.session_state[SESSION_KEY_ZOOM_END_S] = 0.0
     if SESSION_KEY_SELECTED_MODEL not in st.session_state:
-        st.session_state[SESSION_KEY_SELECTED_MODEL] = DEFAULT_MODEL
+        st.session_state[SESSION_KEY_SELECTED_MODEL] = DEFAULT_SEP_MODEL
+    if SESSION_KEY_SEP_BACKEND not in st.session_state:
+        st.session_state[SESSION_KEY_SEP_BACKEND] = DEFAULT_SEP_BACKEND
     if SESSION_KEY_ACTIVE_WORKSPACE not in st.session_state:
         st.session_state[SESSION_KEY_ACTIVE_WORKSPACE] = "Audio Analysis"
     elif st.session_state[SESSION_KEY_ACTIVE_WORKSPACE] == "Analyse audio":
@@ -521,14 +547,14 @@ def _render_live_harmony_sidebar_controls() -> None:
         st.caption("No audio input")
 
 
-def _render_sidebar() -> tuple[str, str, str]:
+def _render_sidebar() -> tuple[str, str, str, str]:
     """
     Render the sidebar controls.
 
     Returns
     -------
-    tuple[str, str, str]
-        The selected model, active workspace, and chord backend.
+    tuple[str, str, str, str]
+        The selected separation backend, model, active workspace, and chord backend.
     """
     with st.sidebar:
         st.header("Navigation")
@@ -546,11 +572,17 @@ def _render_sidebar() -> tuple[str, str, str]:
 
         st.markdown("---")
 
-        selected_model = st.session_state.get(SESSION_KEY_SELECTED_MODEL, DEFAULT_MODEL)
+        sep_backend = st.session_state.get(SESSION_KEY_SEP_BACKEND, DEFAULT_SEP_BACKEND)
+        if sep_backend not in SEPARATION_BACKENDS:
+            sep_backend = DEFAULT_SEP_BACKEND
+            st.session_state[SESSION_KEY_SEP_BACKEND] = sep_backend
+
+        selected_model = st.session_state.get(SESSION_KEY_SELECTED_MODEL, DEFAULT_SEP_MODEL)
         selected_backend = st.session_state.get(SESSION_KEY_CHORD_BACKEND, "chordmini_chordnet")
 
-        if selected_model not in DEMUCS_MODELS:
-            selected_model = DEFAULT_MODEL
+        model_options = BACKEND_MODEL_OPTIONS.get(sep_backend, DEMUCS_MODELS)
+        if selected_model not in model_options:
+            selected_model = model_options[0]
             st.session_state[SESSION_KEY_SELECTED_MODEL] = selected_model
 
         backend_ids = [backend.backend_id for backend in list_chord_detection_backends()]
@@ -560,18 +592,38 @@ def _render_sidebar() -> tuple[str, str, str]:
 
         if active_workspace == "Audio Analysis":
             st.header("Settings")
+            sep_backend = st.selectbox(
+                "Separation backend",
+                options=list(SEPARATION_BACKENDS),
+                key=SESSION_KEY_SEP_BACKEND,
+                help=(
+                    "**demucs**: demucs-infer in-process.\n"
+                    "**bs-roformer**: vendored MSST forward (BS-RoFormer checkpoints, "
+                    "see .cache/msst/models + scripts/download_msst_checkpoints.py)."
+                ),
+            )
             model_tooltip = {
                 "htdemucs": "Default Hybrid Transformer model - 9.0 dB SDR, best balance",
                 "htdemucs_ft": "Fine-tuned Hybrid Transformer - 9.2 dB SDR, 4x slower",
                 "htdemucs_6s": "6-source model: drums, bass, vocals, other, guitar, piano",
+                "bs_roformer_4stem_musdb18": (
+                    "BS-RoFormer 4 stems (bass/drums/other/vocals), MSST MUSDB18-HQ checkpoint, "
+                    "MIT — needs uv run scripts/download_msst_checkpoints.py"
+                ),
+                "mvsep_bs_roformer_6stem": (
+                    "BS-RoFormer 6 stems MVSep (vocals/bass/drums/guitar/piano/other), "
+                    "best on the MoisesDB bench — download with "
+                    "uv run scripts/download_msst_checkpoints.py --accept-unknown-license"
+                ),
             }
 
             selected_model = st.selectbox(
-                "Demucs Model",
-                options=DEMUCS_MODELS,
+                "Model" if sep_backend == "bs-roformer" else "Demucs Model",
+                options=list(model_options),
                 key=SESSION_KEY_SELECTED_MODEL,
+                format_func=lambda m: BACKEND_MODEL_LABELS.get(m, m),
                 help="\n".join(
-                    f"**{m}**: {model_tooltip.get(m, 'No description')}" for m in DEMUCS_MODELS
+                    f"**{m}**: {model_tooltip.get(m, 'No description')}" for m in model_options
                 ),
             )
 
@@ -594,7 +646,7 @@ def _render_sidebar() -> tuple[str, str, str]:
             st.session_state[SESSION_KEY_STEMS_DIR] = None
             st.success("Workspace cleared.")
 
-    return selected_model, active_workspace, selected_backend
+    return sep_backend, selected_model, active_workspace, selected_backend
 
 
 def _simplify_chord_label(label: str) -> str:
@@ -738,14 +790,16 @@ def _build_chords_waveform_figure(times_s, mono, segments, config: ChordsPlotCon
     return fig
 
 
-def _render_split_tab(model: str) -> None:
+def _render_split_tab(model: str, backend: str = "demucs") -> None:
     """
     Render the stem separation tab.
 
     Parameters
     ----------
     model : str
-        The Demucs-family model to use for separation.
+        The model to use for separation (Demucs-family or BS-RoFormer spec id).
+    backend : str
+        Separation backend: "demucs" or "bs-roformer".
 
     Returns
     -------
@@ -816,11 +870,20 @@ def _render_split_tab(model: str) -> None:
             st.write(
                 f"Splitting with model {model}… this can take a while depending on your CPU/GPU."
             )
+            progress_bar = st.progress(0.0)
+            progress_text = st.empty()
+
+            def _on_progress(fraction: float) -> None:
+                progress_bar.progress(min(max(fraction, 0.0), 1.0))
+                progress_text.write(f"Progress: {min(max(fraction, 0.0), 1.0):.0%}")
+
             try:
                 stems_dir = run_split(
                     audio_path=audio_path,
                     output_dir=OUTPUT_DIR,
                     model=model,
+                    backend=backend,
+                    progress_callback=_on_progress if backend == "bs-roformer" else None,
                 )
             except (subprocess.CalledProcessError, FileNotFoundError, OSError, ValueError) as exc:
                 status.update(label="Failed", state="error", expanded=True)
@@ -829,10 +892,19 @@ def _render_split_tab(model: str) -> None:
 
             if stems_dir is None:
                 status.update(label="Failed", state="error", expanded=True)
-                st.error(
-                    f"Stem separation finished, but stems were not found for model {model}. "
-                    "Inspect .streamlit_workdir/outputs to verify the output layout."
-                )
+                if backend == "bs-roformer" and (missing := missing_prerequisites(model)):
+                    st.error(
+                        f"Missing prerequisites for model {model}: {'; '.join(missing)}.\n\n"
+                        "Download the checkpoints with:\n"
+                        "```bash\n"
+                        "uv run scripts/download_msst_checkpoints.py --accept-unknown-license\n"
+                        "```"
+                    )
+                else:
+                    st.error(
+                        f"Stem separation finished, but stems were not found for model {model}. "
+                        "Inspect .streamlit_workdir/outputs to verify the output layout."
+                    )
                 return
 
             status.update(label="Done ✔", state="complete", expanded=False)
@@ -1301,7 +1373,7 @@ def _render_chords_tab() -> None:
         return
 
     # Get the model from session state
-    model = st.session_state.get(SESSION_KEY_SELECTED_MODEL, DEFAULT_MODEL)
+    model = st.session_state.get(SESSION_KEY_SELECTED_MODEL, DEFAULT_SEP_MODEL)
     stems_paths = _get_stems_paths(stems_dir=stems_dir, model=model)
     if stems_paths is None:
         return
@@ -2286,13 +2358,13 @@ def main() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
     _init_session_state()
-    selected_model, active_workspace, _selected_backend = _render_sidebar()
+    sep_backend, selected_model, active_workspace, _selected_backend = _render_sidebar()
 
     if active_workspace == "Audio Analysis":
         st.caption("Load a track, isolate its stems, and explore its chord progression.")
         tab_split, tab_chords = st.tabs(["Stem separation", "Chord detection"])
         with tab_split:
-            _render_split_tab(model=selected_model)
+            _render_split_tab(model=selected_model, backend=sep_backend)
         with tab_chords:
             _render_chords_tab()
     else:
