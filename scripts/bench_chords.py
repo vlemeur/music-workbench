@@ -1,8 +1,8 @@
 import argparse
 from pathlib import Path
 
+from music_workbench.chords.benchmark import benchmark_chord_detection
 from music_workbench.chords.detection import list_chord_detection_backends
-from music_workbench.chords.inspection import benchmark_chord_detection
 
 
 def _build_parser() -> argparse.ArgumentParser:

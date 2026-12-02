@@ -17,13 +17,15 @@ import plotly.graph_objects as go
 import streamlit as st
 import streamlit.components.v1 as components
 
+from music_workbench.chords.benchmark import (
+    benchmark_chord_detection,
+    compute_chord_label_agreement,
+)
 from music_workbench.chords.detection import (
     get_chord_detection_backend,
     list_chord_detection_backends,
 )
 from music_workbench.chords.inspection import (
-    benchmark_chord_detection,
-    compute_chord_label_agreement,
     extract_wav_clip_bytes,
     load_waveform_for_plot,
     predict_chords_for_stem,

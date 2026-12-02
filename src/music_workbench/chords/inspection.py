@@ -8,11 +8,7 @@ import numpy as np
 import soundfile as sf
 from scipy.signal import resample_poly
 
-from music_workbench.chords.detection import (
-    ChordBenchmarkResult,
-    predict_chords_from_wave,
-    run_chord_benchmark,
-)
+from music_workbench.chords.detection import predict_chords_from_wave
 
 
 def extract_wav_clip_bytes(
@@ -142,59 +138,3 @@ def predict_chords_for_stem(
         bass_wav = None
     predict_chords_from_wave(input_wav, output_lab, method=backend_id, bass_wav=bass_wav)
     return output_lab
-
-
-def benchmark_chord_detection(
-    input_wav: Path,
-    output_dir: Path,
-    backend_ids: list[str],
-) -> list[ChordBenchmarkResult]:
-    """Benchmark several chord backends on one input file."""
-    if not input_wav.exists():
-        raise FileNotFoundError(f"Stem wav not found: {input_wav}")
-    return run_chord_benchmark(
-        input_wav=input_wav,
-        output_dir=output_dir,
-        backend_ids=backend_ids,
-    )
-
-
-def compute_chord_label_agreement(
-    first_segments: list[ChordSegment],
-    second_segments: list[ChordSegment],
-    *,
-    step_s: float = 0.1,
-) -> float | None:
-    """Compute a simple exact-label agreement over time."""
-    if not first_segments or not second_segments:
-        return None
-    if step_s <= 0:
-        raise ValueError("step_s must be > 0")
-
-    max_time = min(first_segments[-1].end_s, second_segments[-1].end_s)
-    if max_time <= 0:
-        return None
-
-    matches = 0
-    total = 0
-    time_s = 0.0
-    first_index = 0
-    second_index = 0
-
-    while time_s < max_time:
-        while first_index + 1 < len(first_segments) and first_segments[first_index].end_s <= time_s:
-            first_index += 1
-        while (
-            second_index + 1 < len(second_segments)
-            and second_segments[second_index].end_s <= time_s
-        ):
-            second_index += 1
-
-        if first_segments[first_index].label == second_segments[second_index].label:
-            matches += 1
-        total += 1
-        time_s += step_s
-
-    if total == 0:
-        return None
-    return matches / total
