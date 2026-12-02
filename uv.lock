@@ -24,6 +24,18 @@ wheels = [
 ]
 
 [[package]]
+name = "anyio"
+version = "4.14.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "idna" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/61/cc/a381afa6efea9f496eff839d4a6a1aed3bfafc7b3ab4b0d1b243a12573dd/anyio-4.14.2.tar.gz", hash = "sha256:cfa139f3ed1a23ee8f88a145ddb5ac7605b8bbfd8592baacd7ce3d8bb4313c7f", size = 260176, upload-time = "2026-07-12T20:29:07.082Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/da/35/f2287558c17e29fafc8ef3daf819bb9834061cfa43bff8014f7df7f63bdc/anyio-4.14.2-py3-none-any.whl", hash = "sha256:9f505dda5ac9f0c8309b5e8bd445a8c2bf7246f3ce950121e45ea15bc41d1494", size = 125813, upload-time = "2026-07-12T20:29:05.763Z" },
+]
+
+[[package]]
 name = "attrs"
 version = "25.4.0"
 source = { registry = "https://pypi.org/simple" }
@@ -791,6 +803,7 @@ dependencies = [
     { name = "torch" },
     { name = "torchaudio" },
     { name = "verovio" },
+    { name = "zipwire" },
 ]
 
 [package.dev-dependencies]
@@ -822,6 +835,7 @@ requires-dist = [
     { name = "torch", specifier = ">=2.10.0" },
     { name = "torchaudio", specifier = ">=2.10.0" },
     { name = "verovio", specifier = ">=6.2.1" },
+    { name = "zipwire", specifier = ">=0.6,<1" },
 ]
 
 [package.metadata.requires-dev]
@@ -1877,4 +1891,17 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/1d/7a/eb316761ec35664ea5174709a68bbd3389de60d4a1ebab8808bfc264ed67/webcolors-25.10.0.tar.gz", hash = "sha256:62abae86504f66d0f6364c2a8520de4a0c47b80c03fc3a5f1815fedbef7c19bf", size = 53491, upload-time = "2025-10-31T07:51:03.977Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e2/cc/e097523dd85c9cf5d354f78310927f1656c422bd7b2613b2db3e3f9a0f2c/webcolors-25.10.0-py3-none-any.whl", hash = "sha256:032c727334856fc0b968f63daa252a1ac93d33db2f5267756623c210e57a4f1d", size = 14905, upload-time = "2025-10-31T07:51:01.778Z" },
+]
+
+[[package]]
+name = "zipwire"
+version = "0.6.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "anyio" },
+    { name = "urllib3" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/36/b4/a0b59ae6500d6c1ff6531291141e0a164ad3157a73b231682d62c858e5c0/zipwire-0.6.0.tar.gz", hash = "sha256:33dc11b3f988ed2e13d756dd725140024fc1fbbf0bbf0631606daf29e5b7fee4", size = 264829, upload-time = "2026-11-16T13:02:24.187Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c2/75/d817e99c98b27fbd24a5eb941fd848106d86e69b9def57dc3b6e31c6849a/zipwire-0.6.0-py3-none-any.whl", hash = "sha256:726adc94acf120e81154c8dc10e130b12a670eaef379c459fed1d417f9421789", size = 54071, upload-time = "2026-11-16T13:02:22.505Z" },
 ]
