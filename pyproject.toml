@@ -9,6 +9,9 @@ dependencies = [
     # --- Audio / separation stack (cp314 wheels exist for all of these) ---
     # numpy 2.2+ is required: numpy 1.x ships no cp314 wheels.
     "numpy>=2.2,<3",
+    # Direct deps of the vendored MSST forward (separation/msst_forward).
+    "einops>=0.8,<1",
+    "pyyaml>=6.0,<7",
     "scipy>=1.11.0",
     "librosa>=0.10.1,<0.11",
     "soundfile>=0.12.1",

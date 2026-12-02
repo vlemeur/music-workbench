@@ -31,6 +31,18 @@ run:
 eval-sep *ARGS="":
     uv run --with museval python -u scripts/eval_separation_models.py {{ARGS}}
 
+# Benchmark all separation models (Demucs htdemucs/htdemucs_ft/htdemucs_6s +
+# vendored BS-RoFormer 4-stem and 6-stem MVSep) on a persisted 60 s MoisesDB
+# excerpt (bench/moisesdb_excerpt/, FLAC). Reports SDR per stem vs the MoisesDB
+# ground truth (museval, piano SDR highlighted) + wall time / real-time factor.
+# Prints a markdown table and writes docs/eval/bench_stems_moisesdb.json.
+# Needs the BS-RoFormer checkpoints: uv run scripts/download_msst_checkpoints.py
+# --accept-unknown-license
+#   just bench-stems                  # 60 s excerpt, all models, auto device (MPS on macOS)
+#   just bench-stems --seconds 30     # shorter excerpt
+bench-stems *ARGS="":
+    uv run --with museval python -u scripts/bench_stems.py {{ARGS}}
+
 # Check code style and formatting (without applying fixes)
 lint:
     {{PYTHON}} -m ruff check .

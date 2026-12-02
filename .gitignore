@@ -40,8 +40,17 @@ Thumbs.db
 # === Tests ===
 .coverage
 .tox/
-.cache/
-.pytest_cache/_
+.pytest_cache/
+
+# Local heavy caches (datasets, model weights, reference venvs) live under
+# .cache/ and are ignored — except the marker that keeps the vendored-MSST
+# checkpoint cache directory visible in a fresh clone.
+.cache/*
+!.cache/msst/
+.cache/msst/*
+!.cache/msst/models/
+.cache/msst/models/*
+!.cache/msst/models/.gitkeep
 
 # === Audio files ===
 *.wav
@@ -62,3 +71,4 @@ AGENTS.md
 
 # data files
 data/
+.cache/

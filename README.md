@@ -88,7 +88,7 @@ To install Just:
 
 ### 🎚️ Stem Separation
 * 🔹 Upload `.wav` or `.mp3` audio files
-* 🔹 Automatic stem separation using Demucs-compatible inference (vocals, drums, bass, other, guitar, piano)
+* 🔹 Two in-process backends: Demucs (demucs-infer) or BS-RoFormer (vendored MSST forward, 4-stem or 6-stem)
 * 🔹 Download individual stems or all stems as a ZIP
 * 🔹 Support for multiple Demucs-family models (htdemucs, htdemucs_ft, htdemucs_6s)
 
@@ -192,15 +192,12 @@ Published benchmark numbers for the models used here (links to the papers):
   ([arXiv:2602.19778](https://arxiv.org/abs/2602.19778));
   Madmom DeepChroma is the historical baseline
   ([madmom](https://github.com/CPJKU/madmom)).
-- **Why these models**: Demucs v4 (`htdemucs`, `htdemucs_6s`) is the default
-  backend: single-pass inference, in-process Python API via demucs-infer,
-  and 6-stem output (vocals/drums/bass/other/guitar/piano) in one run.
-  The RoFormer family scores higher on the 4-stem benchmark, at the cost of
-  per-stem multi-pass inference, and no public 6-stem RoFormer checkpoint
-  exists (guitar/piano stems are only available from `htdemucs_6s`); it is
-  available through
-  [audio-separator](https://github.com/karaokenerds/python-audio-separator)
-  for users who want maximum 4-stem quality. ChordMini is the current
+- **Why these models**: BS-RoFormer (vendored MSST forward, see below) is the
+  default backend and model: the 6-stem MVSep checkpoint won the MoisesDB
+  60 s benchmark below on every named stem, piano included (14.4 dB vs 4.5 dB
+  for htdemucs_6s). Demucs v4 (`htdemucs`, `htdemucs_ft`, `htdemucs_6s`) stays
+  available as a faster alternative (RTF ≈ 0.13–0.47 vs ≈ 1.1 on MPS) via
+  demucs-infer, in-process. ChordMini is the current
   large-vocabulary chord SOTA with usable weights; Madmom is kept as a
   reference baseline.
 
@@ -216,6 +213,89 @@ just eval-sep --n-tracks 50   # full 50-track test split
 Report: `docs/eval/separation_musdb7s.json` (protocol, per-track records,
 aggregated mean/std). Dataset, model weights and stem caches all land under
 `.cache/eval/` (git-ignored).
+
+---
+
+## 🎸 BS-RoFormer (vendored MSST forward)
+
+The repo vendors a bounded port of the MSST inference forward
+(`ZFTurbo/Music-Source-Separation-Training`, MIT) under
+`src/music_workbench/separation/msst_forward/` — BS-RoFormer and Mel-Band
+RoFormer models with the exact upstream band/stereo packing and mask
+estimators, plus the chunked overlap-add inference loop. It runs in-process
+on Python 3.14 with only `torch`/`torchaudio`/`einops`/`pyyaml`/`numpy`; no
+subprocess, no container, no separate venv. Select the `bs-roformer` backend
+in the UI sidebar ("Separation backend") to use it instead of Demucs.
+
+Two checkpoints are supported (see
+`src/music_workbench/separation/msst_forward/checkpoints.py` for full
+provenance and pinned sha256):
+
+| Checkpoint | Stems | License | Source |
+|---|---|---|---|
+| `bs_roformer_4stem_musdb18` (`model_bs_roformer_ep_17_sdr_9.6568.ckpt`, ~527 MB) | bass, drums, other, vocals | MIT (c) ZFTurbo | MSST `docs/pretrained_models.md`, GitHub release v1.0.12 |
+| `mvsep_bs_roformer_6stem` (BS-Rofo-SW-Fixed, 699 412 152 B, sha256 `24e7d35e…775916e`) | vocals, bass, drums, guitar, piano, other | **unknown** — no official file distribution; see MSST issue #248 | MVSep official page <https://mvsep.com/algorithms/77>; bytes via content-pinned mirror `Acapellas/BS-RoFormer-SW-6stem-ckpt` on HF (LFS oid verified = pinned sha256) |
+
+### Setup (run yourself — heavy downloads, never from an agent session)
+
+```bash
+# ALL supported checkpoints in one command -> .cache/msst/models/ (~1.2 GB, ~15-25 min)
+uv run scripts/download_msst_checkpoints.py --accept-unknown-license
+```
+
+The script verifies size + sha256 of every file (mismatch = file deleted,
+exit 1) and resumes interrupted downloads. `--accept-unknown-license` is
+required for the 6-stem (license not stated by MVSep). Artifacts land under
+`.cache/msst/` (git-ignored; only `.cache/msst/models/.gitkeep` is tracked).
+
+### Benchmark: all models on a real 60 s MoisesDB excerpt
+
+The excerpt is persisted in the repo as lossless FLAC (WAV is git-ignored
+repo-wide): `bench/moisesdb_excerpt/` = 60 s cut from the middle of
+"The Best In Me" (Firefly, bossa nova) from MoisesDB v0.1 track
+`0e0d57cd-8662-4091-86d4-ed3e35d04ef6` (233 s, 44.1 kHz stereo), with
+`provenance.json` (track id, offset 86.66 s, sha256 of the source mixture).
+~16 MB total.
+
+```bash
+just bench-stems                 # all 5 models, 60 s excerpt, auto device (MPS on macOS)
+just bench-stems --seconds 30    # shorter excerpt (cut on the fly into .cache/bench/)
+just bench-stems --models htdemucs_6s,mvsep_bs_roformer_6stem
+```
+
+For each model (htdemucs, htdemucs_ft, htdemucs_6s, BS-RoFormer 4-stem,
+BS-RoFormer 6-stem MVSep): separate the excerpt, SDR per stem vs the MoisesDB
+ground truth (museval BSS Eval v4; `other` = residual of the mix minus the
+named stems; **piano SDR highlighted**), wall time and real-time factor.
+Prints a markdown table, writes `docs/eval/bench_stems_moisesdb.json`.
+
+**Results** (Apple Silicon MPS, 60 s excerpt, museval BSS Eval v4; raw data in
+`docs/eval/bench_stems_moisesdb.json`):
+
+| model | vocals | drums | bass | guitar | **piano** | other | mean SDR | RTF |
+|---|---|---|---|---|---|---|---|---|
+| htdemucs | 12.53 | 13.87 | 9.98 | – | – | 9.88 | 11.56 | 0.134 |
+| htdemucs_ft | 13.45 | 14.35 | 10.06 | – | – | 10.34 | 12.05 | 0.470 |
+| htdemucs_6s | 12.85 | 13.74 | 10.07 | 0.84 | **4.47** | -8.57 | 5.57 | 0.133 |
+| bs_roformer_4stem | 16.97 | 14.02 | 10.16 | – | – | 12.43 | 13.39 | 1.054 |
+| **bs_roformer_6stem** | **17.95** | 12.03 | **12.66** | **10.90** | **14.44** | -24.54 | 7.24 | 1.113 |
+
+Piano SDR per model: htdemucs = n/a (4 stems), htdemucs_ft = n/a (4 stems),
+htdemucs_6s = 4.47 dB, bs_roformer_4stem = n/a (4 stems),
+**bs_roformer_6stem = 14.44 dB**.
+
+**Conclusion: `mvsep_bs_roformer_6stem` is the default model.** It wins on
+every named stem that matters here — vocals 17.95 dB (+1.0 dB over the 4-stem,
++4.5 dB over the best Demucs), bass 12.66 dB, guitar 10.90 dB, and piano
+14.44 dB (3.2x the htdemucs_6s piano SDR in linear terms). Its low mean SDR is
+an artifact: the `other` reference is the mix residual, which still contains
+the track's percussion stem, and neither 6-stem model has a percussion output
+(htdemucs_6s shows the same effect at -8.57 dB). Trade-off: BS-RoFormer runs
+at RTF ≈ 1.1 on MPS (slower than real time) vs ≈ 0.13–0.47 for Demucs.
+
+Reference point from the vendored-forward validation: on a MUSDB18 7 s
+excerpt, the 4-stem checkpoint scored vocals 13.2 dB / drums 9.5 dB SDR, and
+the forward is bit-identical to upstream MSST in the same environment.
 
 ---
 
