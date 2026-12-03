@@ -61,6 +61,9 @@ Thumbs.db
 *.pth
 *.onnx
 
+# === Secrets (never commit) ===
+.env
+
 # Agents file
 .vibe/
 AGENTS.md

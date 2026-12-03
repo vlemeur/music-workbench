@@ -96,6 +96,14 @@ just test         # fast pytest suite (-m "not slow")
 just check        # lint + type-check + test
 ```
 
+### Optional extras
+
+```bash
+uv sync --extra muscriptor                  # muscriptor 0.4.0 (Kyutai/Mirelo, MIT) — MT3 transcription; not installed by default
+cp .env.example .env                        # fill HF_TOKEN inside; .env is git-ignored, the script loads it itself
+uv run python scripts/muscriptor_smoke.py   # smoke test; runbook in the script docstring
+```
+
 ## 📜 License
 
 MIT — see [LICENSE](LICENSE). Copyright (c) 2026 Vincent LE MEUR.

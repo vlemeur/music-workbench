@@ -36,6 +36,15 @@ dependencies = [
     "zipwire>=0.6,<1",
 ]
 
+# Optional extras — NOT installed by default (`uv sync` without flags stays
+# muscriptor-free). muscriptor (Kyutai/Mirelo, MIT) declares requires-python
+# >=3.10 with classifiers only up to 3.13; the 3.14 import is validated by
+# tests/test_muscriptor_import.py (slow). Exact pin on purpose.
+[project.optional-dependencies]
+# python-dotenv is explicit (not just transitive) because scripts/muscriptor_smoke.py
+# loads the git-ignored .env itself; .env.example is the committed template.
+muscriptor = ["muscriptor==0.4.0", "python-dotenv>=1.0,<2"]
+
 
 [project.scripts]
 music-workbench = "music_workbench.ui.app:main"
@@ -58,6 +67,18 @@ package-dir = { "" = "src" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+# ---------------------
+# uv
+# ---------------------
+# muscriptor 0.4.0 pins numpy<2 / torch<2.3 on darwin x86_64 only, which is
+# unsatisfiable on Python 3.14 (numpy 1.x ships no cp314 wheels, so the core
+# numpy>=2.2 already rules that platform out). Resolve the lock for every
+# platform except darwin/x86_64; nothing is downgraded on supported targets.
+[tool.uv]
+environments = [
+    "sys_platform != 'darwin' or platform_machine != 'x86_64'",
+]
 
 # ---------------------
 # Ruff
