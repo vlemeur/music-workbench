@@ -23,6 +23,7 @@ def test_run_demucs_on_synthetic_wav(synthetic_wav: Path, tmp_path: Path) -> Non
         output_dir=tmp_path / "outputs",
         model="htdemucs",
         segment=7,
+        progress=lambda f, m: None,
     )
 
     assert stems_dir is not None

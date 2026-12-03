@@ -3,6 +3,7 @@ from pathlib import Path
 
 from music_workbench.chords.benchmark import benchmark_chord_detection
 from music_workbench.chords.detection import list_chord_detection_backends
+from music_workbench.progress import print_progress
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -38,6 +39,7 @@ def main() -> None:
         input_wav=args.input_wav,
         output_dir=args.output_dir,
         backend_ids=backend_ids,
+        progress=print_progress,
     )
 
     for result in results:

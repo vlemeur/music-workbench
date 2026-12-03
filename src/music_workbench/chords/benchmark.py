@@ -11,6 +11,7 @@ from music_workbench.chords.detection import (
     predict_chords_from_wave,
 )
 from music_workbench.chords.inspection import ChordSegment
+from music_workbench.progress import ProgressCallback
 
 
 @dataclass(frozen=True)
@@ -31,17 +32,33 @@ def run_chord_benchmark(
     input_wav: Path,
     output_dir: Path,
     backend_ids: list[str],
+    *,
+    progress: ProgressCallback,
 ) -> list[ChordBenchmarkResult]:
     """Run several backends on the same file and return lightweight benchmark summaries."""
+
     results: list[ChordBenchmarkResult] = []
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    for backend_id in backend_ids:
+    for i, backend_id in enumerate(backend_ids):
         backend = get_chord_detection_backend(backend_id)
         output_lab = output_dir / f"chords_{backend_id}.lab"
         start = time.perf_counter()
+        base = i / len(backend_ids)
+        span = 1.0 / len(backend_ids)
+
+        def _backend_cb(
+            f: float, m: str, base: float = base, span: float = span, bid: str = backend_id
+        ) -> None:
+            progress(base + span * f, f"[{bid}] {m}")
+
         try:
-            predict_chords_from_wave(input_wav=input_wav, output_lab=output_lab, method=backend_id)
+            predict_chords_from_wave(
+                input_wav=input_wav,
+                output_lab=output_lab,
+                method=backend_id,
+                progress=_backend_cb,
+            )
             runtime_s = time.perf_counter() - start
             labels = set()
             segment_count = 0
@@ -87,6 +104,8 @@ def benchmark_chord_detection(
     input_wav: Path,
     output_dir: Path,
     backend_ids: list[str],
+    *,
+    progress: ProgressCallback,
 ) -> list[ChordBenchmarkResult]:
     """Benchmark several chord backends on one input file."""
     if not input_wav.exists():
@@ -95,6 +114,7 @@ def benchmark_chord_detection(
         input_wav=input_wav,
         output_dir=output_dir,
         backend_ids=backend_ids,
+        progress=progress,
     )
 
 

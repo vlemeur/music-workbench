@@ -52,6 +52,7 @@ from music_workbench.live_harmony.trainer import (
     render_played_chord_gallery,
     render_progression_svg,
 )
+from music_workbench.progress import ProgressCallback
 from music_workbench.separation import (
     BS_ROFORMER_MODELS,
     BS_ROFORMER_STEMS,
@@ -103,6 +104,8 @@ SESSION_KEY_ACTIVE_WORKSPACE: str = "active_workspace"
 SESSION_KEY_CHORD_BACKEND: str = "chord_backend"
 SESSION_KEY_CHORD_BENCHMARK: str = "chord_benchmark"
 SESSION_KEY_CHORD_SINGLE_HAND: str = "chord_single_hand"
+SESSION_KEY_TRANSCRIPTION_RESULT: str = "transcription_result"
+SESSION_KEY_SCORE_RESULT: str = "score_result"
 
 # Live Harmony session state keys
 SESSION_KEY_LIVE_NOTES: str = "live_notes"
@@ -872,12 +875,7 @@ def _render_split_tab(model: str, backend: str = "demucs") -> None:
             st.write(
                 f"Splitting with model {model}… this can take a while depending on your CPU/GPU."
             )
-            progress_bar = st.progress(0.0)
-            progress_text = st.empty()
-
-            def _on_progress(fraction: float) -> None:
-                progress_bar.progress(min(max(fraction, 0.0), 1.0))
-                progress_text.write(f"Progress: {min(max(fraction, 0.0), 1.0):.0%}")
+            on_progress = _make_progress_ui()
 
             try:
                 stems_dir = run_split(
@@ -885,7 +883,7 @@ def _render_split_tab(model: str, backend: str = "demucs") -> None:
                     output_dir=OUTPUT_DIR,
                     model=model,
                     backend=backend,
-                    progress_callback=_on_progress if backend == "bs-roformer" else None,
+                    progress=on_progress,
                 )
             except (subprocess.CalledProcessError, FileNotFoundError, OSError, ValueError) as exc:
                 status.update(label="Failed", state="error", expanded=True)
@@ -1057,10 +1055,10 @@ def _maybe_run_chords_prediction(
         return
 
     try:
-        with st.spinner("Predicting chords..."):
-            predict_chords_for_stem(
-                input_wav=input_wav, output_lab=output_lab, backend_id=backend_id
-            )
+        on_progress = _make_progress_ui()
+        predict_chords_for_stem(
+            input_wav=input_wav, output_lab=output_lab, backend_id=backend_id, progress=on_progress
+        )
         st.success("Chord prediction completed.")
     except (FileNotFoundError, OSError, RuntimeError, ValueError) as exc:
         st.error(str(exc))
@@ -1291,12 +1289,13 @@ def _render_chord_benchmark_section(input_wav: Path, benchmark_dir: Path) -> Non
 
         if run_benchmark:
             try:
-                with st.spinner("Running benchmark..."):
-                    results = benchmark_chord_detection(
-                        input_wav=input_wav,
-                        output_dir=benchmark_dir,
-                        backend_ids=selected_backends,
-                    )
+                on_progress = _make_progress_ui()
+                results = benchmark_chord_detection(
+                    input_wav=input_wav,
+                    output_dir=benchmark_dir,
+                    backend_ids=selected_backends,
+                    progress=on_progress,
+                )
                 st.session_state[SESSION_KEY_CHORD_BENCHMARK] = {
                     "input_wav": str(input_wav),
                     "results": [
@@ -2344,6 +2343,295 @@ def _render_live_chord_chart(
     )
 
 
+def _transcription_piano_roll_figure(notes: list) -> go.Figure:
+    """Simple piano roll of transcribed notes (one horizontal bar per note)."""
+    fig = go.Figure()
+    if notes:
+        fig.add_trace(
+            go.Bar(
+                y=[n.pitch for n in notes],
+                x=[max(n.offset - n.onset, 0.01) for n in notes],
+                base=[n.onset for n in notes],
+                orientation="h",
+                name="notes",
+                marker_color="#4C78A8",
+            )
+        )
+    pitches = list(range(21, 109))
+    fig.update_layout(
+        xaxis_title="Time (s)",
+        yaxis_title="Pitch",
+        yaxis=dict(
+            tickmode="array", tickvals=pitches, ticktext=[MIDI_NOTE_TO_NAME[p] for p in pitches]
+        ),
+        height=420,
+        margin=dict(l=60, r=20, t=30, b=40),
+    )
+    return fig
+
+
+def _make_progress_ui() -> ProgressCallback:
+    """Create a st.progress bar + status line and return the mandatory callback."""
+    bar = st.progress(0.0)
+    text = st.empty()
+
+    def _cb(fraction: float, message: str) -> None:
+        clamped = min(max(fraction, 0.0), 1.0)
+        bar.progress(clamped)
+        label = f"{message} — " if message else ""
+        text.write(f"{label}{clamped:.0%}")
+
+    return _cb
+
+
+def _render_transcription_tab() -> None:
+    """Render the transcription tab (audio -> MIDI notes + piano roll)."""
+    from music_workbench.transcription import (
+        TranscriptionError,
+        get_backend,
+        list_backends,
+        mt3_groups_for_stem,
+    )
+    from music_workbench.transcription.muscriptor_backend import (
+        DEFAULT_MUSCRIPTOR_MODEL,
+        MUSCRIPTOR_MODELS,
+        MuScriptorBackend,
+    )
+
+    st.caption("Transcribe a stem from the latest split (or an uploaded file) to MIDI.")
+
+    # --- Source: stem from the latest separation, else an uploaded file ---
+    stems_paths: dict[str, Path] = {}
+    stems_dir_str = st.session_state.get(SESSION_KEY_STEMS_DIR)
+    if stems_dir_str:
+        from urllib.parse import unquote
+
+        candidate = Path(unquote(str(stems_dir_str)))
+        if candidate.exists():
+            model = st.session_state.get(SESSION_KEY_SELECTED_MODEL, DEFAULT_SEP_MODEL)
+            stems_paths = list_stems_wav(
+                stems_dir=candidate,
+                stems=MODEL_STEMS.get(model, ["drums", "bass", "other", "vocals"]),
+            )
+
+    stem_name: str | None = None
+    if stems_paths:
+        stem_name = st.selectbox("Source stem", list(stems_paths.keys()))
+        audio_path = stems_paths[stem_name]
+    else:
+        st.info("No separation result yet — upload an audio file instead.")
+        uploaded = st.file_uploader(
+            "Upload audio",
+            type=[ext.lstrip(".") for ext in SUPPORTED_EXT],
+            key="transcription_upload",
+        )
+        if uploaded is None:
+            return
+        audio_path = save_bytes_to_file(
+            uploaded.getbuffer(), UPLOAD_DIR / safe_filename(uploaded.name)
+        )
+
+    # --- Backend selector: MuScriptor (quality) showcased first ---
+    backend_names = list_backends()
+    backend_labels = {name: get_backend(name).label for name in backend_names}
+    backend_id = st.selectbox(
+        "Backend", backend_names, index=0, format_func=lambda name: backend_labels[name]
+    )
+
+    conditioning: list[str] | None = None
+    muscriptor_model = DEFAULT_MUSCRIPTOR_MODEL
+    if backend_id == "muscriptor":
+        muscriptor_model = st.selectbox(
+            "MuScriptor model",
+            list(MUSCRIPTOR_MODELS),
+            index=list(MUSCRIPTOR_MODELS).index("medium"),
+        )
+        if stem_name is not None and st.checkbox(
+            f"Conditionner sur l'instrument du stem « {stem_name} »", value=True
+        ):
+            conditioning = mt3_groups_for_stem(stem_name)
+            st.caption(f"Conditionnement MT3: {', '.join(conditioning)}")
+
+    if not st.button("🎵 Transcribe", type="primary"):
+        return
+
+    if backend_id == "muscriptor":
+        backend = MuScriptorBackend(model=muscriptor_model)
+    else:
+        backend = get_backend(backend_id)
+
+    with st.status("Transcription en cours…", expanded=True):
+        on_progress = _make_progress_ui()
+        try:
+            result = backend.transcribe(audio_path, conditioning=conditioning, progress=on_progress)
+        except TranscriptionError as exc:
+            st.error(str(exc))
+            return
+        except ValueError as exc:
+            st.error(str(exc))
+            return
+    st.session_state[SESSION_KEY_TRANSCRIPTION_RESULT] = result
+
+    result = st.session_state[SESSION_KEY_TRANSCRIPTION_RESULT]
+    st.success(f"{len(result.notes)} notes détectées — MIDI : `{result.midi_path}`")
+    if result.midi_path is not None and result.midi_path.exists():
+        st.download_button(
+            "⬇️ Download MIDI",
+            data=result.midi_path.read_bytes(),
+            file_name=result.midi_path.name,
+            mime="audio/midi",
+            width="stretch",
+        )
+    if result.notes:
+        st.plotly_chart(_transcription_piano_roll_figure(result.notes), width="stretch")
+        with st.expander("Notes"):
+            st.dataframe(
+                [
+                    {
+                        "pitch": n.pitch,
+                        "name": MIDI_NOTE_TO_NAME[n.pitch]
+                        if n.pitch < len(MIDI_NOTE_TO_NAME)
+                        else str(n.pitch),
+                        "onset_s": round(n.onset, 3),
+                        "offset_s": round(n.offset, 3),
+                        "instrument": n.instrument,
+                        "velocity": n.velocity,
+                    }
+                    for n in result.notes
+                ]
+            )
+
+
+COMMON_KEYS: tuple[str, ...] = tuple(
+    f"{t} {m}"
+    for t in ("C", "G", "D", "A", "E", "B", "F", "B-", "E-", "A-")
+    for m in ("major", "minor")
+)
+
+
+def _find_chords_lab() -> Path | None:
+    """Most recent chords_*.lab in the current stems dir, if any."""
+    stems_dir_str = st.session_state.get(SESSION_KEY_STEMS_DIR)
+    if not stems_dir_str:
+        return None
+    from urllib.parse import unquote
+
+    stems_dir = Path(unquote(str(stems_dir_str)))
+    if not stems_dir.exists():
+        return None
+    labs = sorted(stems_dir.glob("chords_*.lab"), key=lambda p: p.stat().st_mtime, reverse=True)
+    return labs[0] if labs else None
+
+
+def _render_partition_tab() -> None:
+    """Render the score (sheet music) tab, consuming the current transcription."""
+    from music_workbench.chords.inspection import read_chords_lab
+    from music_workbench.score import (
+        ScoreOptions,
+        SheetsUnavailableError,
+        muscriptor_sheets,
+        score_from_transcription,
+    )
+    from music_workbench.transcription.errors import TranscriptionError
+
+    result = st.session_state.get(SESSION_KEY_TRANSCRIPTION_RESULT)
+    if result is None:
+        st.info("Transcrivez d'abord un morceau dans l'onglet « Transcription ».")
+        return
+
+    st.caption(
+        f"Source : `{result.source.name}` — {len(result.notes)} notes — "
+        f"backend « {result.backend} »"
+    )
+
+    engine_options = ["Gravure music21 (MusicXML → PDF via MuseScore 4)"]
+    if result.backend == "muscriptor":
+        engine_options.append(
+            "Avancé : PDF par instrument + tablatures (MuScriptor, nécessite MuseScore 4)"
+        )
+    engine = st.selectbox("Moteur de gravure", engine_options)
+
+    # Key: detected value shown, editable before engraving.
+    detected_key = st.session_state.get("score_detected_key", "")
+    key_choices = ["Détection auto"] + list(COMMON_KEYS)
+    default_idx = key_choices.index(detected_key) if detected_key in key_choices else 0
+    key_choice = st.selectbox("Tonalité", key_choices, index=default_idx)
+    time_sig = st.selectbox("Signature rythmique", ["4/4", "3/4", "2/4", "6/8"], index=0)
+
+    chords_lab = _find_chords_lab()
+    include_chords = st.checkbox(
+        "Inclure la grille d'accords"
+        + (f" ({chords_lab.name})" if chords_lab else " (aucun .lab trouvé)"),
+        value=chords_lab is not None,
+        disabled=chords_lab is None,
+    )
+
+    if not st.button("📄 Générer la partition (PDF)", type="primary"):
+        return
+
+    chords = read_chords_lab(chords_lab) if (include_chords and chords_lab) else None
+    on_progress = _make_progress_ui()
+    try:
+        with st.spinner("Gravure en cours (MuseScore peut être lent)…"):
+            if engine.startswith("Avancé"):
+                score_result = muscriptor_sheets(result, progress=on_progress)
+            else:
+                options = ScoreOptions(
+                    key=None if key_choice == "Détection auto" else key_choice,
+                    time_signature=time_sig,
+                    include_chords=include_chords and chords is not None,
+                )
+                score_result = score_from_transcription(
+                    result, chords=chords, options=options, progress=on_progress
+                )
+    except (SheetsUnavailableError, TranscriptionError, ValueError) as exc:
+        st.error(str(exc))
+        return
+
+    st.session_state[SESSION_KEY_SCORE_RESULT] = score_result
+    st.session_state["score_detected_key"] = score_result.key
+
+    score_result = st.session_state[SESSION_KEY_SCORE_RESULT]
+    st.success(
+        f"Partition générée ({score_result.engine}) — tonalité {score_result.key}, "
+        f"{score_result.time_signature}"
+    )
+    for warning in score_result.warnings:
+        st.warning(warning)
+
+    st.download_button(
+        "⬇️ Download MusicXML",
+        data=score_result.musicxml_path.read_bytes(),
+        file_name=score_result.musicxml_path.name,
+        mime="application/vnd.recordare.musicxml+xml",
+        width="stretch",
+    )
+    if score_result.pdf_path is not None and score_result.pdf_path.exists():
+        st.download_button(
+            "⬇️ Download PDF",
+            data=score_result.pdf_path.read_bytes(),
+            file_name=score_result.pdf_path.name,
+            mime="application/pdf",
+            width="stretch",
+        )
+        # In-app PDF preview: pages rendered to PNG in-process (pypdfium2).
+        from music_workbench.score.pdf_preview import render_pdf_pages
+
+        try:
+            for i, png in enumerate(render_pdf_pages(score_result.pdf_path), start=1):
+                st.image(png, caption=f"Page {i}", width="stretch")
+        except Exception as exc:  # corrupt PDF must not break the tab
+            st.warning(f"Aperçu PDF indisponible ({exc}) — le téléchargement reste possible.")
+    for extra in score_result.extra_files:
+        if extra.suffix == ".pdf" and extra.exists():
+            st.download_button(
+                f"⬇️ {extra.name}",
+                data=extra.read_bytes(),
+                file_name=extra.name,
+                mime="application/pdf",
+            )
+
+
 def main() -> None:
     """
     Streamlit UI entrypoint.
@@ -2363,12 +2651,18 @@ def main() -> None:
     sep_backend, selected_model, active_workspace, _selected_backend = _render_sidebar()
 
     if active_workspace == "Audio Analysis":
-        st.caption("Load a track, isolate its stems, and explore its chord progression.")
-        tab_split, tab_chords = st.tabs(["Stem separation", "Chord detection"])
+        st.caption("Load a track, isolate its stems, explore chords, transcribe to MIDI.")
+        tab_split, tab_chords, tab_transcription, tab_partition = st.tabs(
+            ["Stem separation", "Chord detection", "Transcription", "Partition"]
+        )
         with tab_split:
             _render_split_tab(model=selected_model, backend=sep_backend)
         with tab_chords:
             _render_chords_tab()
+        with tab_transcription:
+            _render_transcription_tab()
+        with tab_partition:
+            _render_partition_tab()
     else:
         st.caption("Connect a MIDI keyboard to view live notes, chords, and exercises.")
         _render_live_harmony_tab()

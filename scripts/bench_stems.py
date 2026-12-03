@@ -37,6 +37,7 @@ import soundfile as sf
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
+from music_workbench.progress import print_progress  # noqa: E402
 from music_workbench.separation import run_split  # noqa: E402
 
 # MoisesDB v0.1 track used for the bench: "The Best In Me" (Firefly, bossa nova),
@@ -174,6 +175,7 @@ def run_model(model_id: str, wav_path: Path, out_root: Path, device: str) -> tup
         model=model_name,
         backend=backend,
         device=device,
+        progress=print_progress,
     )
     elapsed = time.perf_counter() - start
     if stem_dir is None:

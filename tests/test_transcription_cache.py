@@ -1,0 +1,46 @@
+"""Tests for the transcription on-disk cache (outputs exist -> skip, like separation)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from music_workbench.transcription.cache import load_cached, save_cache
+from music_workbench.transcription.models import Note, TranscriptionResult
+
+
+def _result(midi_path: Path) -> TranscriptionResult:
+    return TranscriptionResult(
+        backend="muscriptor",
+        source=Path("/tmp/song.wav"),
+        notes=[Note(pitch=60, onset=0.0, offset=0.5, instrument="acoustic_piano")],
+        midi_path=midi_path,
+        model="MuScriptor/muscriptor-medium",
+    )
+
+
+def test_cache_roundtrip_and_conditioning_match(tmp_path: Path) -> None:
+    midi = tmp_path / "song_muscriptor_medium.mid"
+    midi.write_bytes(b"MThd fake")
+    result = _result(midi)
+    save_cache(result, ["acoustic_piano"])
+
+    hit = load_cached(midi, result.source, "muscriptor", result.model, ["acoustic_piano"])
+    assert hit is not None
+    assert hit.notes == result.notes and hit.midi_path == midi
+
+    # Different conditioning must NOT reuse the cache.
+    miss = load_cached(midi, result.source, "muscriptor", result.model, ["drums"])
+    assert miss is None
+
+    # Missing sidecar must NOT reuse the cache.
+    midi2 = tmp_path / "other_muscriptor_medium.mid"
+    midi2.write_bytes(b"MThd fake")
+    assert load_cached(midi2, result.source, "muscriptor", result.model, None) is None
+
+
+def test_cache_miss_without_midi(tmp_path: Path) -> None:
+    midi = tmp_path / "absent_muscriptor_small.mid"
+    assert (
+        load_cached(midi, Path("/tmp/x.wav"), "muscriptor", "MuScriptor/muscriptor-small", None)
+        is None
+    )

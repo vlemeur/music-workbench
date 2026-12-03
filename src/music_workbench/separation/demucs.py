@@ -3,6 +3,7 @@ from pathlib import Path
 import soundfile as sf
 
 from music_workbench import logger
+from music_workbench.progress import ProgressCallback, ProgressReporter
 from music_workbench.separation.filters import apply_simple_filters
 
 # Available Demucs v4 models (Hybrid Transformer)
@@ -174,9 +175,15 @@ def run_demucs(
     shifts: int = 1,
     mp3: bool = False,
     mp3_bitrate: int = 320,
+    *,
+    progress: ProgressCallback,
 ) -> Path | None:
     """
     Run Demucs separation on a single audio file.
+
+    `progress` is mandatory: reports (fraction, message) and must reach 1.0.
+    demucs-infer runs as one call per file, so the separation phase itself is
+    reported coarsely (start/end) — the percentage still advances and completes.
 
     Parameters
     ----------
@@ -250,13 +257,16 @@ def run_demucs(
     stem_dir = output_dir / model_dir / file_path.stem
 
     existing = [stem_dir / f"{stem}.wav" for stem in expected_stems]
+    reporter = ProgressReporter(progress)
 
     if all(path.exists() for path in existing):
         logger.info("⏭️  Skipping '%s': stems already exist for model %s.", file_path.name, model)
+        reporter.finish("Stems existants rechargés (cache)")
         return stem_dir
 
     # Guard: demucs-infer stability requires a decodable WAV input; non-WAV
     # sources (e.g. .mp3) are converted once into output_dir/converted/.
+    reporter.report(0.02, "Conversion WAV…")
     try:
         wav_path = ensure_wav(file_path, output_dir)
     except (OSError, ValueError, RuntimeError) as exc:
@@ -264,6 +274,7 @@ def run_demucs(
         return None
 
     logger.info("🔍 Separating '%s' with model %s", file_path.name, model)
+    reporter.report(0.05, f"Chargement du modèle {model}…")
 
     if two_stems:
         logger.warning(
@@ -296,12 +307,15 @@ def run_demucs(
             jobs=0,
             progress=False,
         )
+        reporter.report(0.1, "Séparation Demucs en cours…")
         _, separated = separator.separate_audio_file(wav_path)
         sample_rate = int(separator.samplerate)
 
+        reporter.report(0.9, "Écriture des stems…")
         stem_dir.mkdir(parents=True, exist_ok=True)
         for stem_name, waveform in separated.items():
             _save_stem_waveform(stem_dir / f"{stem_name}.wav", waveform, sample_rate)
+        reporter.report(0.97, "Finalisation…")
     except Exception as exc:
         logger.exception(
             "❌ Failed to process %s with model %s via demucs-infer Python API: %s",

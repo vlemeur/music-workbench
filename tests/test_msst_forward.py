@@ -337,7 +337,7 @@ def test_run_bs_roformer_rejects_unknown_model(tmp_path: Path) -> None:
 
 def test_run_split_rejects_unknown_backend(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="Unsupported separation backend"):
-        run_split(tmp_path / "t.wav", tmp_path / "out", backend="nope")
+        run_split(tmp_path / "t.wav", tmp_path / "out", backend="nope", progress=lambda f, m: None)
 
 
 def test_resolve_device_returns_torch_device() -> None:
