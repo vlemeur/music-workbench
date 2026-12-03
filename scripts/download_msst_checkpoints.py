@@ -170,19 +170,36 @@ def fetch_spec(
     print(f"[{spec.spec_id}] license: {spec.license} ({spec.license_url or 'no license URL'})")
     print(f"[{spec.spec_id}] provenance: {spec.provenance}")
     if spec.ckpt_url_parts is not None:
+        import zipfile
+
         ckpt_path = dest_dir / spec.ckpt_filename
         parts = [
             download(part_url, dest_dir / part_url.rsplit("/", 1)[1])
             for part_url in spec.ckpt_url_parts
         ]
-        complete = ckpt_path.exists() and spec.ckpt_size == ckpt_path.stat().st_size
+        # A previously mis-joined split zip has the right size but a PK
+        # signature: treat it as incomplete so a rerun re-extracts properly.
+        complete = False
+        if ckpt_path.exists() and spec.ckpt_size == ckpt_path.stat().st_size:
+            with ckpt_path.open("rb") as handle:
+                complete = handle.read(4) != b"PK\x03\x04"
         if not complete:
-            print(f"  concatenating {len(parts)} parts -> {ckpt_path.name}")
-            with ckpt_path.open("wb") as out:
+            # The parts are a split zip archive CONTAINING the .ckpt: join the
+            # parts, then extract the inner checkpoint file.
+            joined = dest_dir / (spec.ckpt_filename + ".zip")
+            print(f"  joining {len(parts)} split-zip parts -> {joined.name}")
+            with joined.open("wb") as out:
                 for part in parts:
                     with part.open("rb") as handle:
                         while chunk := handle.read(1 << 22):
                             out.write(chunk)
+            with zipfile.ZipFile(joined) as archive:
+                member = next(n for n in archive.namelist() if n.endswith(".ckpt"))
+                print(f"  extracting {member} -> {ckpt_path.name}")
+                with archive.open(member) as src, ckpt_path.open("wb") as dst:
+                    while chunk := src.read(1 << 22):
+                        dst.write(chunk)
+            joined.unlink()
         for part in parts:
             part.unlink()
     else:
