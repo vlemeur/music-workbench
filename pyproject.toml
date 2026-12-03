@@ -41,6 +41,13 @@ dependencies = [
     # Remote ZIP reading (HTTP range requests) for scripts/fetch_moisesdb.py;
     # must be a locked dependency so CI's fresh `uv sync --locked` provides it.
     "zipwire>=0.6,<1",
+    # mir_eval: benchmark metrics (bench package) AND a hard import of the
+    # ChordMini checkout's evaluation utils (src/evaluation/utils/common.py),
+    # which the chordmini backends run as a subprocess with .venv/bin/python.
+    "mir_eval>=0.8,<1",
+    # seaborn: imported by ChordMini's evaluation utils package __init__
+    # (quality_analysis.py) in the same .venv/bin/python subprocess.
+    "seaborn>=0.13,<1",
     # --- Transcription (Basic Pitch ONNX backend, default) ---
     # basic-pitch itself is NOT installable on Python 3.14 (its pin
     # tensorflow<2.15.1 has no cp314 wheels), so the inference is vendored
