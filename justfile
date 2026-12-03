@@ -48,6 +48,18 @@ midi-monitor *ARGS="":
 bench-stems *ARGS="":
     uv run --with museval python -u scripts/bench_stems.py {{ARGS}}
 
+# Separation bench matrix (mission C1): 3 models (bs_roformer_6stem, demucs_v4,
+# mvsep_mega_53) x the versioned manifest (12 MoisesDB + 10 MAESTRO 60 s
+# excerpts). Prerequisites checked in the script; per-cell results cached under
+# .workspace/bench (rerun resumes); refreshes the results table of
+# docs/bench/separation.md. Heavy — user-run only. Needs:
+#   uv run python scripts/download_eval_data.py     # eval excerpts
+#   just download-msst-checkpoints                  # incl. Mega 53 (v1.0.21)
+#   just bench-separation                           # full matrix
+#   just bench-separation -- --models demucs_v4     # subset
+bench-separation *ARGS="":
+    uv run --with museval python -u scripts/bench_separation.py {{ARGS}}
+
 # Benchmark chord-detection backends (Madmom, ChordMini, ...) on one audio file.
 #   just bench-chords song.wav                          # all backends
 #   just bench-chords song.wav --backend madmom --backend chordmini

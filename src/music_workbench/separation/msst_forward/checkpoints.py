@@ -19,6 +19,14 @@ git-ignored ``.cache/msst/models/`` directory.
   ZFTurbo/Music-Source-Separation-Training issue #248). The registry therefore
   points at a content-pinned mirror (sha256-verified by the download script)
   and the download still requires an explicit ``--accept-unknown-license``.
+
+- ``mvsep_mega_53stem``: "MVSep Mega 53 stems" (53 output stems, incl. a
+  dedicated ``keys`` stem), official MSST release v1.0.21 assets
+  (``mvsep_mega_model_bs_roformer_53_stems_v1.ckpt`` + yaml). Same BS-RoFormer
+  architecture, so the vendored forward runs it unchanged. License: MIT, like
+  the whole MSST repository. ~1.3 GB. GitHub release assets publish no sha256
+  oid, so the entry is size-pinned and the download script records the sha256
+  sidecar after transfer (same policy as the other entries).
 """
 
 from __future__ import annotations
@@ -116,6 +124,33 @@ CHECKPOINTS: dict[str, CheckpointSpec] = {
         ckpt_size=699_412_152,
         config_sha256="f9fada9f94e5ba2d2e4600196299459294bc5f532b314c209cc156ac63e4329b",
         config_size=4613,
+    ),
+    "mvsep_mega_53stem": CheckpointSpec(
+        spec_id="mvsep_mega_53stem",
+        arch="bs_roformer",
+        num_stems=53,
+        ckpt_url=(
+            f"{MSST_REPO}/releases/download/v1.0.21/mvsep_mega_model_bs_roformer_53_stems_v1.ckpt"
+        ),
+        config_url=(
+            f"{MSST_REPO}/releases/download/v1.0.21/mvsep_mega_model_bs_roformer_53_stems.yaml"
+        ),
+        ckpt_filename="mvsep_mega_model_bs_roformer_53_stems_v1.ckpt",
+        config_filename="mvsep_mega_model_bs_roformer_53_stems.yaml",
+        license="MIT",
+        license_url=MSST_LICENSE_URL,
+        provenance=(
+            "Official MSST release v1.0.21 'MVSep Mega 53 Stems model' "
+            "(https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.21), "
+            "the model served by MVSep as 'mega' (https://mvsep.com), one pass, 53 stems "
+            "(training.instruments of the shipped yaml, incl. 'keys'). Released under the "
+            "MIT license of the MSST repository. GitHub release assets publish no sha256 "
+            "oid: the entry is size-pinned and the downloader writes a sha256 sidecar."
+        ),
+        ckpt_sha256=None,  # no published oid for GitHub release assets; size-pinned
+        ckpt_size=1_368_919_887,
+        config_sha256="7e198062a251587088adb91215a4f44ab59e67bd62fcc805cf54d6e7dfc51103",
+        config_size=4184,
     ),
 }
 

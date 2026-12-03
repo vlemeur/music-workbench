@@ -178,9 +178,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--only",
-        choices=("4stem", "6stem", "both"),
-        default="both",
-        help="Which checkpoint to fetch (default: both).",
+        choices=("4stem", "6stem", "mega53", "all"),
+        default="all",
+        help="Which checkpoint to fetch (default: all).",
     )
     parser.add_argument(
         "--dest",
@@ -210,6 +210,8 @@ def main() -> None:
         wanted = [CHECKPOINTS["bs_roformer_4stem_musdb18"]]
     elif args.only == "6stem":
         wanted = [CHECKPOINTS["mvsep_bs_roformer_6stem"]]
+    elif args.only == "mega53":
+        wanted = [CHECKPOINTS["mvsep_mega_53stem"]]
 
     args.dest.mkdir(parents=True, exist_ok=True)
     (args.dest / ".gitkeep").touch(exist_ok=True)
