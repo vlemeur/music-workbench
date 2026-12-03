@@ -9,18 +9,19 @@ PREK := ".venv/bin/prek"
 TY := ".venv/bin/ty"
 STREAMLIT_APP := "src/music_workbench/ui/app.py"
 
-# Install locked dependencies and git hooks
+# Install locked dependencies (incl. the muscriptor extra) and git hooks
 setup:
-    uv sync --locked
+    uv sync --locked --extra muscriptor
     {{PREK}} install
 
 # Synchronize runtime and development dependencies from the lockfile
+# (the muscriptor extra is part of the default install; CI stays extra-free)
 sync:
-    uv sync --locked
+    uv sync --locked --extra muscriptor
 
 # Run the Streamlit application locally
 run:
-    {{PYTHON}} -m streamlit run {{STREAMLIT_APP}}
+    uv run --locked --extra muscriptor python -m streamlit run {{STREAMLIT_APP}}
 
 # Download the BS-RoFormer checkpoints into .cache/msst/models/ (~1.2 GB,
 # sha256-verified, resumable). Heavy download — meant to be launched by the

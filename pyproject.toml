@@ -34,6 +34,15 @@ dependencies = [
     # Remote ZIP reading (HTTP range requests) for scripts/fetch_moisesdb.py;
     # must be a locked dependency so CI's fresh `uv sync --locked` provides it.
     "zipwire>=0.6,<1",
+    # --- Transcription (Basic Pitch ONNX backend, default) ---
+    # basic-pitch itself is NOT installable on Python 3.14 (its pin
+    # tensorflow<2.15.1 has no cp314 wheels), so the inference is vendored
+    # (ONNX-only) under transcription/basic_pitch_onnx/ and only these runtime
+    # deps are locked. Checkpoint: hf://daserge/basic-pitch-onnx (official
+    # Spotify ICASP-2022 weights re-hosted unchanged, Apache-2.0).
+    "onnxruntime>=1.32,<2",
+    "pretty-midi>=0.2.9",
+    "huggingface-hub>=0.13",
 ]
 
 # Optional extras — NOT installed by default (`uv sync` without flags stays

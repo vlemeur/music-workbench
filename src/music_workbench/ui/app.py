@@ -103,6 +103,7 @@ SESSION_KEY_ACTIVE_WORKSPACE: str = "active_workspace"
 SESSION_KEY_CHORD_BACKEND: str = "chord_backend"
 SESSION_KEY_CHORD_BENCHMARK: str = "chord_benchmark"
 SESSION_KEY_CHORD_SINGLE_HAND: str = "chord_single_hand"
+SESSION_KEY_TRANSCRIPTION_RESULT: str = "transcription_result"
 
 # Live Harmony session state keys
 SESSION_KEY_LIVE_NOTES: str = "live_notes"
@@ -2344,6 +2345,150 @@ def _render_live_chord_chart(
     )
 
 
+def _transcription_piano_roll_figure(notes: list) -> go.Figure:
+    """Simple piano roll of transcribed notes (one horizontal bar per note)."""
+    fig = go.Figure()
+    if notes:
+        fig.add_trace(
+            go.Bar(
+                y=[n.pitch for n in notes],
+                x=[max(n.offset - n.onset, 0.01) for n in notes],
+                base=[n.onset for n in notes],
+                orientation="h",
+                name="notes",
+                marker_color="#4C78A8",
+            )
+        )
+    pitches = list(range(21, 109))
+    fig.update_layout(
+        xaxis_title="Time (s)",
+        yaxis_title="Pitch",
+        yaxis=dict(
+            tickmode="array", tickvals=pitches, ticktext=[MIDI_NOTE_TO_NAME[p] for p in pitches]
+        ),
+        height=420,
+        margin=dict(l=60, r=20, t=30, b=40),
+    )
+    return fig
+
+
+def _render_transcription_tab() -> None:
+    """Render the transcription tab (audio -> MIDI notes + piano roll)."""
+    from music_workbench.transcription import (
+        TranscriptionError,
+        get_backend,
+        list_backends,
+        mt3_groups_for_stem,
+    )
+    from music_workbench.transcription.muscriptor_backend import (
+        DEFAULT_MUSCRIPTOR_MODEL,
+        MUSCRIPTOR_MODELS,
+        MuScriptorBackend,
+    )
+
+    st.caption("Transcribe a stem from the latest split (or an uploaded file) to MIDI.")
+
+    # --- Source: stem from the latest separation, else an uploaded file ---
+    stems_paths: dict[str, Path] = {}
+    stems_dir_str = st.session_state.get(SESSION_KEY_STEMS_DIR)
+    if stems_dir_str:
+        from urllib.parse import unquote
+
+        candidate = Path(unquote(str(stems_dir_str)))
+        if candidate.exists():
+            model = st.session_state.get(SESSION_KEY_SELECTED_MODEL, DEFAULT_SEP_MODEL)
+            stems_paths = list_stems_wav(
+                stems_dir=candidate,
+                stems=MODEL_STEMS.get(model, ["drums", "bass", "other", "vocals"]),
+            )
+
+    stem_name: str | None = None
+    if stems_paths:
+        stem_name = st.selectbox("Source stem", list(stems_paths.keys()))
+        audio_path = stems_paths[stem_name]
+    else:
+        st.info("No separation result yet — upload an audio file instead.")
+        uploaded = st.file_uploader(
+            "Upload audio",
+            type=[ext.lstrip(".") for ext in SUPPORTED_EXT],
+            key="transcription_upload",
+        )
+        if uploaded is None:
+            return
+        audio_path = save_bytes_to_file(
+            uploaded.getbuffer(), UPLOAD_DIR / safe_filename(uploaded.name)
+        )
+
+    # --- Backend selector: MuScriptor (quality) showcased first ---
+    backend_names = list_backends()
+    backend_labels = {name: get_backend(name).label for name in backend_names}
+    backend_id = st.selectbox(
+        "Backend", backend_names, index=0, format_func=lambda name: backend_labels[name]
+    )
+
+    conditioning: list[str] | None = None
+    muscriptor_model = DEFAULT_MUSCRIPTOR_MODEL
+    if backend_id == "muscriptor":
+        muscriptor_model = st.selectbox(
+            "MuScriptor model",
+            list(MUSCRIPTOR_MODELS),
+            index=list(MUSCRIPTOR_MODELS).index("medium"),
+        )
+        if stem_name is not None and st.checkbox(
+            f"Conditionner sur l'instrument du stem « {stem_name} »", value=True
+        ):
+            conditioning = mt3_groups_for_stem(stem_name)
+            st.caption(f"Conditionnement MT3: {', '.join(conditioning)}")
+
+    if not st.button("🎵 Transcribe", type="primary"):
+        return
+
+    if backend_id == "muscriptor":
+        backend = MuScriptorBackend(model=muscriptor_model)
+    else:
+        backend = get_backend(backend_id)
+
+    with st.status("Transcription en cours…", expanded=True):
+        try:
+            result = backend.transcribe(audio_path, conditioning=conditioning)
+        except TranscriptionError as exc:
+            st.error(str(exc))
+            return
+        except ValueError as exc:
+            st.error(str(exc))
+            return
+    st.session_state[SESSION_KEY_TRANSCRIPTION_RESULT] = result
+
+    result = st.session_state[SESSION_KEY_TRANSCRIPTION_RESULT]
+    st.success(f"{len(result.notes)} notes détectées — MIDI : `{result.midi_path}`")
+    if result.midi_path is not None and result.midi_path.exists():
+        st.download_button(
+            "⬇️ Download MIDI",
+            data=result.midi_path.read_bytes(),
+            file_name=result.midi_path.name,
+            mime="audio/midi",
+            width="stretch",
+        )
+    if result.notes:
+        st.plotly_chart(_transcription_piano_roll_figure(result.notes), use_container_width=True)
+        with st.expander("Notes"):
+            st.dataframe(
+                [
+                    {
+                        "pitch": n.pitch,
+                        "name": MIDI_NOTE_TO_NAME[n.pitch]
+                        if n.pitch < len(MIDI_NOTE_TO_NAME)
+                        else str(n.pitch),
+                        "onset_s": round(n.onset, 3),
+                        "offset_s": round(n.offset, 3),
+                        "instrument": n.instrument,
+                        "velocity": n.velocity,
+                    }
+                    for n in result.notes
+                ]
+            )
+
+
 def main() -> None:
     """
     Streamlit UI entrypoint.
@@ -2363,12 +2508,16 @@ def main() -> None:
     sep_backend, selected_model, active_workspace, _selected_backend = _render_sidebar()
 
     if active_workspace == "Audio Analysis":
-        st.caption("Load a track, isolate its stems, and explore its chord progression.")
-        tab_split, tab_chords = st.tabs(["Stem separation", "Chord detection"])
+        st.caption("Load a track, isolate its stems, explore chords, transcribe to MIDI.")
+        tab_split, tab_chords, tab_transcription = st.tabs(
+            ["Stem separation", "Chord detection", "Transcription"]
+        )
         with tab_split:
             _render_split_tab(model=selected_model, backend=sep_backend)
         with tab_chords:
             _render_chords_tab()
+        with tab_transcription:
+            _render_transcription_tab()
     else:
         st.caption("Connect a MIDI keyboard to view live notes, chords, and exercises.")
         _render_live_harmony_tab()

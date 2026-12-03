@@ -62,14 +62,21 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    # importlib: the extra is optional, no static import (ty stays green without it).
+    import importlib
+
     try:
-        from dotenv import load_dotenv
-        from muscriptor.events import NoteStartEvent
-        from muscriptor.transcription_model import TranscriptionModel
-        from muscriptor.utils.download import ModelDownloadError
+        dotenv_mod = importlib.import_module("dotenv")
+        events_mod = importlib.import_module("muscriptor.events")
+        tm_mod = importlib.import_module("muscriptor.transcription_model")
+        dl_mod = importlib.import_module("muscriptor.utils.download")
     except ModuleNotFoundError:
         print("muscriptor is not installed: run `uv sync --extra muscriptor`.", file=sys.stderr)
         return 2
+    load_dotenv = dotenv_mod.load_dotenv
+    NoteStartEvent = events_mod.NoteStartEvent
+    TranscriptionModel = tm_mod.TranscriptionModel
+    ModelDownloadError = dl_mod.ModelDownloadError
 
     # Load the git-ignored .env if present; an exported HF_TOKEN wins (override=False).
     load_dotenv(dotenv_path=REPO_ROOT / ".env")
