@@ -66,9 +66,10 @@ def load_excerpt_audio(
                 refs[stem] = sf.read(str(stem_path), dtype="float32", always_2d=True)[0]
         named = [refs[s] for s in NAMED_MOISESDB_STEMS if s in refs]
         if named:
-            residual = mixture - sum(named)
-            n = min(residual.shape[0], *(a.shape[0] for a in named))
-            refs["other"] = residual[:n]
+            # stems may differ in length from the mixture: align on the shortest
+            n = min(mixture.shape[0], *(a.shape[0] for a in named))
+            residual = mixture[:n] - sum(a[:n] for a in named)
+            refs["other"] = residual
     return mixture, sr, refs
 
 
@@ -108,10 +109,12 @@ def score_excerpt(
         stems = model_estimate_stems(model.model_id, ref_stem)
         if stems is None:
             continue  # N/A cell, not scored
-        est = sum(
-            (_read_model_stem(result_dir, s) for s in stems), start=np.zeros_like(refs[ref_stem])
-        )
-        sdr[ref_stem] = sdr_museval_db(refs[ref_stem], est)
+        parts = [_read_model_stem(result_dir, s) for s in stems]
+        # model stems can differ from the reference by a few samples: align
+        n = min(refs[ref_stem].shape[0], *(p.shape[0] for p in parts))
+        zeros = np.zeros((n, refs[ref_stem].shape[1]), dtype=np.float32)
+        est = sum((p[:n] for p in parts), start=zeros)
+        sdr[ref_stem] = sdr_museval_db(refs[ref_stem][:n], est)
 
     payload: dict[str, Any] = {
         "dataset": excerpt.dataset,

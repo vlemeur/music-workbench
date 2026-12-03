@@ -178,7 +178,12 @@ def ensure_moisesdb_excerpt(
         total: np.ndarray | None = None
         for wav in sorted(stem_dir.glob("*.wav")):
             data, _ = sf.read(str(wav), dtype="float32", always_2d=True)
-            total = data if total is None else total + data
+            if total is None:
+                total = data
+            else:
+                # stem subfiles can differ in length: align on the shortest
+                n = min(total.shape[0], data.shape[0])
+                total = total[:n] + data[:n]
         if total is None:
             continue
         seg, _ = _cut_window(total, sr, seconds)
