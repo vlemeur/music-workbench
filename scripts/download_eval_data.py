@@ -168,6 +168,10 @@ def ensure_moisesdb_excerpt(
         )
     mixture, sr = sf.read(str(track_dir / "mixture.wav"), dtype="float32", always_2d=True)
     win, start_s = _cut_window(mixture, sr, seconds)
+    # All stems MUST be cut with the SAME window as the mixture: stem files
+    # can differ in length from the mix, and a per-stem center would misalign
+    # the references by ~0.1 s and collapse the SDR.
+    i0, i1 = int(start_s * sr), int((start_s + seconds) * sr)
     out_dir.mkdir(parents=True, exist_ok=True)
     sf.write(str(out_dir / "mixture.wav"), win, sr)
     active: list[str] = []
@@ -186,7 +190,7 @@ def ensure_moisesdb_excerpt(
                 total = total[:n] + data[:n]
         if total is None:
             continue
-        seg, _ = _cut_window(total, sr, seconds)
+        seg = total[i0 : min(i1, total.shape[0])]
         sf.write(str(out_dir / f"{stem}.wav"), seg, sr)
         if _rms_dbfs(seg) >= ACTIVE_STEM_RMS_DBFS:
             active.append(stem)
