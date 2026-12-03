@@ -3,6 +3,7 @@ from pathlib import Path
 
 from music_workbench import logger
 from music_workbench.chords.detection import list_chord_detection_backends, predict_chords_from_wave
+from music_workbench.progress import print_progress
 from music_workbench.separation.demucs import DEFAULT_MODEL, DEMUCS_MODELS, _get_expected_stems
 
 
@@ -117,7 +118,9 @@ def main() -> None:
         bass_wav = None
 
     logger.info("🎵 Detecting chords from: %s", input_wav.name)
-    predict_chords_from_wave(input_wav, output_lab, method=args.method, bass_wav=bass_wav)
+    predict_chords_from_wave(
+        input_wav, output_lab, method=args.method, bass_wav=bass_wav, progress=print_progress
+    )
     logger.info("✅ Chord detection complete. Output: %s", output_lab)
 
 

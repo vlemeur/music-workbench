@@ -23,6 +23,8 @@ def test_pdf_rendered_when_musescore_present(tmp_path: Path) -> None:
     result = TranscriptionResult(
         backend="basic-pitch-onnx", source=Path("fixture.wav"), notes=notes
     )
-    sr = score_from_transcription(result, options=ScoreOptions(key="C major"), output_dir=tmp_path)
+    sr = score_from_transcription(
+        result, options=ScoreOptions(key="C major"), output_dir=tmp_path, progress=lambda f, m: None
+    )
     assert sr.pdf_path is not None and sr.pdf_path.exists()
     assert sr.pdf_path.read_bytes()[:5] == b"%PDF-"

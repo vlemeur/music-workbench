@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from music_workbench.progress import ProgressCallback
 from music_workbench.transcription.base import TranscriptionBackend
 from music_workbench.transcription.models import (
     DEFAULT_TRANSCRIPTION_OUTPUT_DIR,
@@ -67,15 +68,33 @@ class BasicPitchOnnxBackend:
         path: Path,
         conditioning: list[str] | None = None,
         output_dir: Path | None = None,
+        *,
+        progress: ProgressCallback,
     ) -> TranscriptionResult:
-        # conditioning is accepted and ignored: Basic Pitch has no instrument
-        # vocabulary to constrain decoding with (see class docstring).
-        del conditioning
+        # conditioning is accepted and ignored for inference: Basic Pitch has no
+        # instrument vocabulary to constrain decoding with (see class docstring).
+        # It is still recorded in the cache sidecar so a later muscriptor run on
+        # the same file is never confused with this one.
 
+        from music_workbench.progress import ProgressReporter
         from music_workbench.transcription.basic_pitch_onnx.inference import OnnxModel, predict
+        from music_workbench.transcription.cache import load_cached, save_cache
 
+        reporter = ProgressReporter(progress)
+        out_dir = output_dir or DEFAULT_TRANSCRIPTION_OUTPUT_DIR
+        out_dir.mkdir(parents=True, exist_ok=True)
+        midi_path = out_dir / f"{path.stem}_basic_pitch_onnx.mid"
+
+        cached = load_cached(midi_path, path, self.name, self.model_repo_id, conditioning)
+        if cached is not None:
+            reporter.finish("Résultat existant rechargé (cache)")
+            return cached
+
+        reporter.report(0.0, "Vérification du checkpoint ONNX…")
         model_path = self._ensure_checkpoint()
+        reporter.report(0.05, "Chargement du modèle…")
         model = OnnxModel(model_path)
+        reporter.report(0.1, "Inférence Basic Pitch…")
         _model_output, midi_data, note_events = predict(path, model)
 
         notes = [
@@ -89,18 +108,19 @@ class BasicPitchOnnxBackend:
             for start, end, pitch, amplitude, _pitch_bend in note_events
         ]
 
-        out_dir = output_dir or DEFAULT_TRANSCRIPTION_OUTPUT_DIR
-        out_dir.mkdir(parents=True, exist_ok=True)
-        midi_path = out_dir / f"{path.stem}_basic_pitch_onnx.mid"
+        reporter.report(0.9, "Écriture du MIDI…")
         midi_data.write(str(midi_path))
 
-        return TranscriptionResult(
+        result = TranscriptionResult(
             backend=self.name,
             source=path,
             notes=notes,
             midi_path=midi_path,
             model=self.model_repo_id,
         )
+        save_cache(result, conditioning)
+        reporter.finish()
+        return result
 
 
 # Protocol conformance (structural typing; declared for ty/mypy-style checkers).

@@ -52,6 +52,7 @@ from music_workbench.live_harmony.trainer import (
     render_played_chord_gallery,
     render_progression_svg,
 )
+from music_workbench.progress import ProgressCallback
 from music_workbench.separation import (
     BS_ROFORMER_MODELS,
     BS_ROFORMER_STEMS,
@@ -874,12 +875,7 @@ def _render_split_tab(model: str, backend: str = "demucs") -> None:
             st.write(
                 f"Splitting with model {model}… this can take a while depending on your CPU/GPU."
             )
-            progress_bar = st.progress(0.0)
-            progress_text = st.empty()
-
-            def _on_progress(fraction: float) -> None:
-                progress_bar.progress(min(max(fraction, 0.0), 1.0))
-                progress_text.write(f"Progress: {min(max(fraction, 0.0), 1.0):.0%}")
+            on_progress = _make_progress_ui()
 
             try:
                 stems_dir = run_split(
@@ -887,7 +883,7 @@ def _render_split_tab(model: str, backend: str = "demucs") -> None:
                     output_dir=OUTPUT_DIR,
                     model=model,
                     backend=backend,
-                    progress_callback=_on_progress if backend == "bs-roformer" else None,
+                    progress=on_progress,
                 )
             except (subprocess.CalledProcessError, FileNotFoundError, OSError, ValueError) as exc:
                 status.update(label="Failed", state="error", expanded=True)
@@ -1059,10 +1055,10 @@ def _maybe_run_chords_prediction(
         return
 
     try:
-        with st.spinner("Predicting chords..."):
-            predict_chords_for_stem(
-                input_wav=input_wav, output_lab=output_lab, backend_id=backend_id
-            )
+        on_progress = _make_progress_ui()
+        predict_chords_for_stem(
+            input_wav=input_wav, output_lab=output_lab, backend_id=backend_id, progress=on_progress
+        )
         st.success("Chord prediction completed.")
     except (FileNotFoundError, OSError, RuntimeError, ValueError) as exc:
         st.error(str(exc))
@@ -1293,12 +1289,13 @@ def _render_chord_benchmark_section(input_wav: Path, benchmark_dir: Path) -> Non
 
         if run_benchmark:
             try:
-                with st.spinner("Running benchmark..."):
-                    results = benchmark_chord_detection(
-                        input_wav=input_wav,
-                        output_dir=benchmark_dir,
-                        backend_ids=selected_backends,
-                    )
+                on_progress = _make_progress_ui()
+                results = benchmark_chord_detection(
+                    input_wav=input_wav,
+                    output_dir=benchmark_dir,
+                    backend_ids=selected_backends,
+                    progress=on_progress,
+                )
                 st.session_state[SESSION_KEY_CHORD_BENCHMARK] = {
                     "input_wav": str(input_wav),
                     "results": [
@@ -2373,6 +2370,20 @@ def _transcription_piano_roll_figure(notes: list) -> go.Figure:
     return fig
 
 
+def _make_progress_ui() -> ProgressCallback:
+    """Create a st.progress bar + status line and return the mandatory callback."""
+    bar = st.progress(0.0)
+    text = st.empty()
+
+    def _cb(fraction: float, message: str) -> None:
+        clamped = min(max(fraction, 0.0), 1.0)
+        bar.progress(clamped)
+        label = f"{message} — " if message else ""
+        text.write(f"{label}{clamped:.0%}")
+
+    return _cb
+
+
 def _render_transcription_tab() -> None:
     """Render the transcription tab (audio -> MIDI notes + piano roll)."""
     from music_workbench.transcription import (
@@ -2450,8 +2461,9 @@ def _render_transcription_tab() -> None:
         backend = get_backend(backend_id)
 
     with st.status("Transcription en cours…", expanded=True):
+        on_progress = _make_progress_ui()
         try:
-            result = backend.transcribe(audio_path, conditioning=conditioning)
+            result = backend.transcribe(audio_path, conditioning=conditioning, progress=on_progress)
         except TranscriptionError as exc:
             st.error(str(exc))
             return
@@ -2532,7 +2544,7 @@ def _render_partition_tab() -> None:
         f"backend « {result.backend} »"
     )
 
-    engine_options = ["Gravure music21 (SVG)"]
+    engine_options = ["Gravure music21 (MusicXML → PDF via MuseScore 4)"]
     if result.backend == "muscriptor":
         engine_options.append(
             "Avancé : PDF par instrument + tablatures (MuScriptor, nécessite MuseScore 4)"
@@ -2554,20 +2566,24 @@ def _render_partition_tab() -> None:
         disabled=chords_lab is None,
     )
 
-    if not st.button("📄 Générer la partition", type="primary"):
+    if not st.button("📄 Générer la partition (PDF)", type="primary"):
         return
 
     chords = read_chords_lab(chords_lab) if (include_chords and chords_lab) else None
+    on_progress = _make_progress_ui()
     try:
-        if engine.startswith("Avancé"):
-            score_result = muscriptor_sheets(result)
-        else:
-            options = ScoreOptions(
-                key=None if key_choice == "Détection auto" else key_choice,
-                time_signature=time_sig,
-                include_chords=include_chords and chords is not None,
-            )
-            score_result = score_from_transcription(result, chords=chords, options=options)
+        with st.spinner("Gravure en cours (MuseScore peut être lent)…"):
+            if engine.startswith("Avancé"):
+                score_result = muscriptor_sheets(result, progress=on_progress)
+            else:
+                options = ScoreOptions(
+                    key=None if key_choice == "Détection auto" else key_choice,
+                    time_signature=time_sig,
+                    include_chords=include_chords and chords is not None,
+                )
+                score_result = score_from_transcription(
+                    result, chords=chords, options=options, progress=on_progress
+                )
     except (SheetsUnavailableError, TranscriptionError, ValueError) as exc:
         st.error(str(exc))
         return
@@ -2590,27 +2606,6 @@ def _render_partition_tab() -> None:
         mime="application/vnd.recordare.musicxml+xml",
         width="stretch",
     )
-    if score_result.svg_path is not None and score_result.svg_path.exists():
-        st.download_button(
-            "⬇️ Download SVG",
-            data=score_result.svg_path.read_bytes(),
-            file_name=score_result.svg_path.name,
-            mime="image/svg+xml",
-            width="stretch",
-        )
-        # Render the score in-page as an <img> data-URI (reliable inline SVG in
-        # Streamlit, unlike components.html iframes with huge inline SVG).
-        # White background: verovio glyphs are black on transparent, invisible
-        # on Streamlit's dark theme.
-        svg_text = score_result.svg_path.read_text(encoding="utf-8")
-        svg_b64 = base64.b64encode(svg_text.encode("utf-8")).decode("ascii")
-        st.markdown(
-            '<div style="background: #ffffff; overflow-x: auto; max-width: 100%; padding: 8px;">'
-            f'<img src="data:image/svg+xml;base64,{svg_b64}" '
-            'style="display: block; width: 100%; height: auto;">'
-            "</div>",
-            unsafe_allow_html=True,
-        )
     if score_result.pdf_path is not None and score_result.pdf_path.exists():
         st.download_button(
             "⬇️ Download PDF",
@@ -2619,6 +2614,14 @@ def _render_partition_tab() -> None:
             mime="application/pdf",
             width="stretch",
         )
+        # In-app PDF preview: pages rendered to PNG in-process (pypdfium2).
+        from music_workbench.score.pdf_preview import render_pdf_pages
+
+        try:
+            for i, png in enumerate(render_pdf_pages(score_result.pdf_path), start=1):
+                st.image(png, caption=f"Page {i}", width="stretch")
+        except Exception as exc:  # corrupt PDF must not break the tab
+            st.warning(f"Aperçu PDF indisponible ({exc}) — le téléchargement reste possible.")
     for extra in score_result.extra_files:
         if extra.suffix == ".pdf" and extra.exists():
             st.download_button(

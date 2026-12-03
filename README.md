@@ -41,11 +41,24 @@ just run     # launch the Streamlit app, then open http://localhost:8501
 just run     # then open http://localhost:8501
 ```
 
-Three tabs:
+Five tabs:
 
 * **Stem separation** — pick a backend and model in the sidebar, split the track, preview and download the stems
 * **Chord detection** — run a backend on a separated stem, visualize the progression on the waveform, export `.lab`
+* **Transcription** — audio (or a stem) to note events + MIDI; Basic Pitch (ONNX, no prerequisites) by default, MuScriptor (optional extra, gated) for quality
+* **Partition** — current transcription to sheet music: MusicXML is always produced; PDF is engraved by MuseScore 4 and previewed in the app (pages rendered to PNG in-process via pypdfium2)
 * **Live harmony** — select your MIDI device, press "Start", play
+
+The Partition tab has a single engraving chain: music21 builds the MusicXML,
+**MuseScore 4** (`brew install --cask musescore`, or `MUSESCORE_PATH`) is the only
+optional prerequisite and the only PDF engine — without it you still get the
+MusicXML plus a guided warning, and the PDF is displayed in the page when present.
+
+Every long-running operation (separation, chords, transcription, partition) reports
+progress through a mandatory callback, shown as a percentage bar in the UI.
+Separation, transcription and partition also cache their outputs on disk
+(`.workspace/outputs/`): re-running with identical inputs skips the compute and
+reloads the existing files.
 
 For quick MIDI input debugging outside the UI:
 

@@ -30,7 +30,14 @@ dependencies = [
     "streamlit>=1.36.0",
     "plotly>=5.18.0",
     "music21>=10.5.0",
+    # verovio is used by live_harmony/trainer.py (staff notation), NOT by the
+    # score module — engraving there is MuseScore-only (music21 -> MusicXML -> PDF).
     "verovio>=6.4",
+    # In-app PDF preview for the Partition tab: pages rendered to PNG in-process
+    # (py3-none wheel, pdfium embedded — works on 3.14). streamlit-pdf-viewer was
+    # tried first but its iframe component does not render reliably on
+    # streamlit 1.41-1.58, so the PNG preview is the retained path.
+    "pypdfium2>=4,<6",
     # Remote ZIP reading (HTTP range requests) for scripts/fetch_moisesdb.py;
     # must be a locked dependency so CI's fresh `uv sync --locked` provides it.
     "zipwire>=0.6,<1",

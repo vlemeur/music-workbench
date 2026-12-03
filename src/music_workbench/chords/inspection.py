@@ -9,6 +9,7 @@ import soundfile as sf
 from scipy.signal import resample_poly
 
 from music_workbench.chords.detection import predict_chords_from_wave
+from music_workbench.progress import ProgressCallback
 
 
 def extract_wav_clip_bytes(
@@ -127,8 +128,10 @@ def predict_chords_for_stem(
     input_wav: Path,
     output_lab: Path,
     backend_id: str = "madmom",
+    *,
+    progress: ProgressCallback,
 ) -> Path:
-    """Run one chord-detection backend on a stem file."""
+    """Run one chord-detection backend on a stem file. `progress` is mandatory."""
     if not input_wav.exists():
         raise FileNotFoundError(f"Stem wav not found: {input_wav}")
 
@@ -136,5 +139,7 @@ def predict_chords_for_stem(
     bass_wav = input_wav.parent / "bass.wav"
     if bass_wav.resolve() == input_wav.resolve() or not bass_wav.exists():
         bass_wav = None
-    predict_chords_from_wave(input_wav, output_lab, method=backend_id, bass_wav=bass_wav)
+    predict_chords_from_wave(
+        input_wav, output_lab, method=backend_id, bass_wav=bass_wav, progress=progress
+    )
     return output_lab

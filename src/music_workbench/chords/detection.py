@@ -17,6 +17,8 @@ from madmom.audio.signal import SignalProcessor
 from madmom.features.chords import DeepChromaChordRecognitionProcessor
 from scipy.signal import find_peaks
 
+from music_workbench.progress import ProgressCallback
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_CHORD_BACKEND = "madmom"
@@ -574,6 +576,8 @@ def predict_chords_from_wave(
     output_lab: Path,
     method: str = DEFAULT_CHORD_BACKEND,
     bass_wav: Path | None = None,
+    *,
+    progress: ProgressCallback,
 ) -> None:
     """
     Predict chords from a WAV file and save to a standard .lab file.
@@ -588,13 +592,19 @@ def predict_chords_from_wave(
         Chord detection backend id.
     bass_wav : Path or None, default=None
         Optional bass stem WAV used for slash-chord post-processing.
+    progress : ProgressCallback
+        Mandatory: reports (fraction, message), must reach 1.0.
     """
+    from music_workbench.progress import ProgressReporter
+
+    reporter = ProgressReporter(progress)
     get_chord_detection_backend(method)
 
     if not input_wav.exists():
         raise FileNotFoundError(f"Input file not found: {input_wav}")
 
     output_lab.parent.mkdir(parents=True, exist_ok=True)
+    reporter.report(0.05, f"Détection d'accords ({method})…")
 
     try:
         if method == "madmom":
@@ -604,6 +614,7 @@ def predict_chords_from_wave(
         else:
             raise ValueError(f"Unsupported chord backend: {method}")
 
+        reporter.report(0.85, "Post-traitement (slash chords)…")
         _apply_bass_slash_chords(output_lab=output_lab, analysis_wav=input_wav, bass_wav=bass_wav)
         logger.info("✅ Chord predictions saved to: %s", output_lab)
     except subprocess.CalledProcessError as exc:
@@ -619,3 +630,4 @@ def predict_chords_from_wave(
     except Exception as exc:
         logger.error("❌ Failed to predict chords for %s with %s: %s", input_wav.name, method, exc)
         raise RuntimeError(f"Chord prediction failed with backend {method}: {exc}") from exc
+    reporter.finish()

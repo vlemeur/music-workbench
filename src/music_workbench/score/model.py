@@ -43,12 +43,11 @@ class ScoreResult:
 
     ``warnings`` is a first-class output: engraving a free-form transcription
     is not editing, and the module says honestly what it could not do cleanly.
-    Primary outputs: MusicXML always, SVG via verovio (in-process). PDF only if
-    cairosvg (permissive path) or MuseScore 4 (muscriptor path) is available.
+    MusicXML is always produced (it feeds MuseScore and the export); PDF is
+    produced iff MuseScore 4 is available.
     """
 
     musicxml_path: Path
-    svg_path: Path | None = None
     pdf_path: Path | None = None
     warnings: list[str] = field(default_factory=list)
     key: str = ""

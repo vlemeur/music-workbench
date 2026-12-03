@@ -26,7 +26,7 @@ def test_unknown_conditioning_group_lists_valid_names(
     monkeypatch.delenv("HF_TOKEN", raising=False)
     backend = MuScriptorBackend(model="small")
     with pytest.raises(ValueError, match="acoustic_piano"):
-        backend.transcribe(tmp_path / "x.wav", conditioning=["kazoo"])
+        backend.transcribe(tmp_path / "x.wav", conditioning=["kazoo"], progress=lambda f, m: None)
 
 
 def test_missing_token_raises_before_any_download(
@@ -37,4 +37,4 @@ def test_missing_token_raises_before_any_download(
     monkeypatch.delenv("HUGGING_FACE_HUB_TOKEN", raising=False)
     backend = get_backend("muscriptor")
     with pytest.raises(MuscriptorTokenMissingError, match="HF_TOKEN"):
-        backend.transcribe(tmp_path / "x.wav")
+        backend.transcribe(tmp_path / "x.wav", progress=lambda f, m: None)

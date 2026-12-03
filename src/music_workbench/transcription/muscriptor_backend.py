@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from music_workbench.progress import ProgressCallback
 from music_workbench.transcription.base import TranscriptionBackend
 from music_workbench.transcription.errors import (
     MuscriptorGatedError,
@@ -67,10 +68,26 @@ class MuScriptorBackend:
         path: Path,
         conditioning: list[str] | None = None,
         output_dir: Path | None = None,
+        *,
+        progress: ProgressCallback,
     ) -> TranscriptionResult:
         # importlib: the extra is optional, so no static import of muscriptor
         # (keeps `ty check` green without the extra installed).
         import importlib
+
+        from music_workbench.progress import ProgressReporter
+        from music_workbench.transcription.cache import load_cached, save_cache
+
+        reporter = ProgressReporter(progress)
+        out_dir = output_dir or DEFAULT_TRANSCRIPTION_OUTPUT_DIR
+        out_dir.mkdir(parents=True, exist_ok=True)
+        midi_path = out_dir / f"{path.stem}_muscriptor_{self.model}.mid"
+        model_id = f"MuScriptor/muscriptor-{self.model}"
+
+        cached = load_cached(midi_path, path, self.name, model_id, conditioning)
+        if cached is not None:
+            reporter.finish("Résultat existant rechargé (cache)")
+            return cached
 
         try:
             events_mod = importlib.import_module("muscriptor.events")
@@ -80,6 +97,7 @@ class MuScriptorBackend:
         except ModuleNotFoundError as e:
             raise MuscriptorNotInstalledError(self.model) from e
         NoteEndEvent = events_mod.NoteEndEvent
+        ProgressEvent = events_mod.ProgressEvent
         MT3_FULL_PLUS_GROUP_NAMES = mt3_mod.MT3_FULL_PLUS_GROUP_NAMES
         TranscriptionModel = tm_mod.TranscriptionModel
         ModelDownloadError = dl_mod.ModelDownloadError
@@ -97,16 +115,25 @@ class MuScriptorBackend:
             # No token: fail BEFORE any download attempt.
             raise MuscriptorTokenMissingError(self.model)
 
+        reporter.report(0.0, f"Chargement du modèle {self.model}…")
         try:
             model = TranscriptionModel.load_model(self.model)
         except ModelDownloadError as e:
             raise MuscriptorGatedError(self.model, cause=str(e)) from e
+        reporter.report(0.02, "Modèle chargé — transcription…")
 
-        events = list(model.transcribe(str(path), instruments=conditioning or None))
-
+        # Consume the event stream once: ProgressEvent drives the mandatory
+        # progress reporting (completed/total chunks), note events are collected.
+        events: list = []
         notes: list[Note] = []
-        for event in events:
-            if isinstance(event, NoteEndEvent):
+        for event in model.transcribe(str(path), instruments=conditioning or None):
+            events.append(event)
+            if isinstance(event, ProgressEvent) and event.total:
+                reporter.report(
+                    0.02 + 0.96 * (event.completed / event.total),
+                    f"Chunk {event.completed}/{event.total}",
+                )
+            elif isinstance(event, NoteEndEvent):
                 start = event.start_event
                 notes.append(
                     Note(
@@ -119,18 +146,19 @@ class MuScriptorBackend:
                 )
         notes.sort(key=lambda n: (n.onset, n.pitch))
 
-        out_dir = output_dir or DEFAULT_TRANSCRIPTION_OUTPUT_DIR
-        out_dir.mkdir(parents=True, exist_ok=True)
-        midi_path = out_dir / f"{path.stem}_muscriptor_{self.model}.mid"
+        reporter.report(0.98, "Écriture du MIDI…")
         midi_path.write_bytes(model.events_to_midi_bytes(iter(events)))
 
-        return TranscriptionResult(
+        result = TranscriptionResult(
             backend=self.name,
             source=path,
             notes=notes,
             midi_path=midi_path,
-            model=f"MuScriptor/muscriptor-{self.model}",
+            model=model_id,
         )
+        save_cache(result, conditioning)
+        reporter.finish()
+        return result
 
 
 # Protocol conformance (structural typing; declared for type checkers).

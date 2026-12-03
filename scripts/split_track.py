@@ -2,6 +2,7 @@ import argparse
 from pathlib import Path
 
 from music_workbench import logger
+from music_workbench.progress import print_progress
 from music_workbench.separation.demucs import (
     DEFAULT_MODEL,
     DEMUCS_MODELS,
@@ -98,6 +99,7 @@ def main() -> None:
             output_dir=OUTPUT_DIR,
             try_filter_others=args.filter_others,
             model=args.model,
+            progress=print_progress,
             segment=args.segment,
             device=args.device,
             overlap=args.overlap,
