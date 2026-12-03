@@ -66,7 +66,36 @@ MODELS: dict[str, ModelSpec] = {
         model_name="htdemucs",
         stems=("vocals", "drums", "bass", "other"),
         checkpoint_spec_id=None,  # demucs-infer manages its own weights
-        notes="Demucs v4 htdemucs (permissive path); scored on its 4 stems only.",
+        notes="Demucs v4 htdemucs (permissive fast path); scored on its 4 stems only.",
+    ),
+    "demucs_v4_6s": ModelSpec(
+        model_id="demucs_v4_6s",
+        task="separation",
+        backend="demucs",
+        model_name="htdemucs_6s",
+        stems=("vocals", "drums", "bass", "other", "guitar", "piano"),
+        checkpoint_spec_id=None,
+        notes="Demucs v4 htdemucs_6s; adds guitar and piano stems.",
+    ),
+    "bs_roformer_4stem_musdb": ModelSpec(
+        model_id="bs_roformer_4stem_musdb",
+        task="separation",
+        backend="bs-roformer",
+        model_name="bs_roformer_4stem_musdb18",
+        stems=("bass", "drums", "other", "vocals"),
+        checkpoint_spec_id="bs_roformer_4stem_musdb18",
+        notes="BS-RoFormer 4-stem MUSDB18-HQ (MSST release v1.0.12, MIT). Substitutes "
+        "TB-RoFormer: the vendored forward only implements bs_roformer / "
+        "mel_band_roformer, so TB-RoFormer is not runnable here (documented swap).",
+    ),
+    "mel_band_roformer_4stem_musdb": ModelSpec(
+        model_id="mel_band_roformer_4stem_musdb",
+        task="separation",
+        backend="bs-roformer",
+        model_name="mel_band_roformer_4stem_musdb",
+        stems=("bass", "drums", "other", "vocals"),
+        checkpoint_spec_id="mel_band_roformer_4stem_musdb",
+        notes="Mel-Band RoFormer 4-stem MUSDB (arch mel_band_roformer, vendored forward).",
     ),
     "mvsep_mega_53": ModelSpec(
         model_id="mvsep_mega_53",

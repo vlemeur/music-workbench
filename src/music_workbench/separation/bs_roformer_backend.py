@@ -33,6 +33,7 @@ BS_ROFORMER_MODELS: tuple[str, ...] = (
     "bs_roformer_4stem_musdb18",  # 4 stems: bass, drums, other, vocals (MIT, MSST release v1.0.12)
     "mvsep_bs_roformer_6stem",  # 6 stems: vocals, bass, drums, guitar, piano, other (MVSep)
     "mvsep_mega_53stem",  # 53 stems incl. "keys" (MIT, MSST release v1.0.21, ~1.3 GB)
+    "mel_band_roformer_4stem_musdb",  # 4 stems: bass, drums, other, vocals (MIT, MSST v1.0.11)
 )
 
 # Best model on the MoisesDB 60 s bench (see README): highest vocals SDR and by
@@ -100,6 +101,7 @@ BS_ROFORMER_STEMS: dict[str, list[str]] = {
         "wind-chimes",
         "woodwind",
     ],
+    "mel_band_roformer_4stem_musdb": ["bass", "drums", "other", "vocals"],
 }
 
 

@@ -62,6 +62,9 @@ class CheckpointSpec:
     # downloads. Used by scripts/download_msst_checkpoints.py to verify bytes.
     ckpt_sha256: str | None = None
     ckpt_size: int | None = None
+    # Official release served as a split zip (part.001 + part.002): the
+    # downloader fetches every part and concatenates them into ckpt_filename.
+    ckpt_url_parts: tuple[str, ...] | None = None
     config_sha256: str | None = None
     config_size: int | None = None
 
@@ -151,6 +154,41 @@ CHECKPOINTS: dict[str, CheckpointSpec] = {
         ckpt_size=1_368_919_887,
         config_sha256="7e198062a251587088adb91215a4f44ab59e67bd62fcc805cf54d6e7dfc51103",
         config_size=4184,
+    ),
+    "mel_band_roformer_4stem_musdb": CheckpointSpec(
+        spec_id="mel_band_roformer_4stem_musdb",
+        arch="mel_band_roformer",
+        num_stems=4,
+        # Mel-Band RoFormer 4-stem MUSDB (ep_5, SDR 8.9443), official MSST
+        # release v1.0.11. The weight file is distributed as a split zip
+        # (ckpt_url_parts); the config is a plain yaml asset.
+        ckpt_url=None,
+        ckpt_url_parts=(
+            f"{MSST_REPO}/releases/download/v1.0.11/model_mel_band_roformer_ep_5_sdr_8.9443.zip.001",
+            f"{MSST_REPO}/releases/download/v1.0.11/model_mel_band_roformer_ep_5_sdr_8.9443.zip.002",
+        ),
+        config_url=(
+            f"{MSST_REPO}/releases/download/v1.0.11/"
+            "model_mel_band_roformer_ep_5_sdr_8.9443_config_mel_384_8_4_485100_big_fft_4096_skip_connect.yaml"
+        ),
+        ckpt_filename="model_mel_band_roformer_ep_5_sdr_8.9443.ckpt",
+        config_filename=(
+            "model_mel_band_roformer_ep_5_sdr_8.9443"
+            "_config_mel_384_8_4_485100_big_fft_4096_skip_connect.yaml"
+        ),
+        license="MIT",
+        license_url=MSST_LICENSE_URL,
+        provenance=(
+            "Official MSST release v1.0.11 asset (Mel-Band RoFormer 4-stem MUSDB18-HQ, "
+            "training.instruments: drums/bass/other/vocals, num_stems: 4), MIT license of "
+            "the MSST repository. Weight file published as split zip (2 parts, ~3.5 GB "
+            "total); no sha256 oid published for release assets -> size-pinned, sha256 "
+            "sidecar written after the parts are concatenated."
+        ),
+        ckpt_sha256=None,
+        ckpt_size=2_097_152_000 + 1_398_331_322,
+        config_sha256=None,
+        config_size=4080,
     ),
 }
 

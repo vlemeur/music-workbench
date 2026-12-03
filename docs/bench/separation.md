@@ -35,11 +35,21 @@ sha256 provenance only.
 |---|---|---|---|---|
 | `bs_roformer_6stem` | vendored MSST forward | MVSep "BS Roformer Multi" (content-pinned mirror) | unknown (accepted via flag) | ~0.7 GB |
 | `demucs_v4` | demucs-infer (`htdemucs`) | demucs-infer managed | Apache-2.0 | ~80 MB |
+| `demucs_v4_6s` | demucs-infer (`htdemucs_6s`) | demucs-infer managed | Apache-2.0 | ~160 MB |
+| `bs_roformer_4stem_musdb` | vendored MSST forward | MSST release v1.0.12 `model_bs_roformer_ep_17_sdr_9.6568.ckpt` | MIT | ~0.5 GB |
+| `mel_band_roformer_4stem_musdb` | vendored MSST forward | MSST release **v1.0.11** `model_mel_band_roformer_ep_5_sdr_8.9443` (split zip, 2 parts) | MIT | ~3.5 GB |
 | `mvsep_mega_53` | vendored MSST forward | MSST release **v1.0.21** `mvsep_mega_model_bs_roformer_53_stems_v1.ckpt` + yaml | MIT (MSST repo) | **1 368 919 887 B (~1.3 GB)** |
 
 Mega 53 runs in one pass through the same vendored forward
 (`training.model_type: bs_roformer` in its config) and emits 53 stems
 including a dedicated `keys` stem — the keyboard-player upgrade candidate.
+
+**Documented substitutions** (mission rule: unsourced or license-doubtful
+checkpoints are replaced by MSST-compatible ones): TB-RoFormer is not runnable
+by the vendored forward (only `bs_roformer` / `mel_band_roformer` archs) ->
+replaced by `bs_roformer_4stem_musdb`. BS-RoFormer large (ep_317) is only
+available through community mirrors of unstated license -> dropped; the
+RoFormer family is already covered by the 4-stem / 6-stem / Mega 53 entries.
 
 ## Metric and comparability methodology
 

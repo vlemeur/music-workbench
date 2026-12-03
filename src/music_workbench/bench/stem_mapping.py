@@ -87,18 +87,34 @@ MEGA53_STEMS: tuple[str, ...] = (
 
 # model_id -> {reference stem -> model stems summed for the estimate}.
 # None means: no honest counterpart -> N/A cell in the table.
+# The three 4-stem models (demucs_v4, bs_roformer_4stem_musdb,
+# mel_band_roformer_4stem_musdb) share the MUSDB taxonomy
+# (vocals/drums/bass/other): no guitar/piano/percussion output -> N/A for
+# those reference stems ("other" absorbs them, as in docs/bench/benchmarks.md).
+FOUR_STEM_MAPPING: dict[str, tuple[str, ...] | None] = {
+    "vocals": ("vocals",),
+    "drums": ("drums",),
+    "bass": ("bass",),
+    "guitar": None,
+    "piano": None,
+    "percussion": None,
+    "other": ("other",),
+}
+
 STEM_MAPPING: dict[str, dict[str, tuple[str, ...] | None]] = {
-    # Demucs v4 htdemucs: 4 stems (vocals/drums/bass/other). No guitar/piano/
-    # percussion output -> N/A for those reference stems.
-    "demucs_v4": {
+    "demucs_v4": dict(FOUR_STEM_MAPPING),
+    # htdemucs_6s has the same 6 outputs as the 6-stem RoFormer.
+    "demucs_v4_6s": {
         "vocals": ("vocals",),
         "drums": ("drums",),
         "bass": ("bass",),
-        "guitar": None,
-        "piano": None,
-        "percussion": None,  # absorbed in demucs "other"; not separable -> N/A
+        "guitar": ("guitar",),
+        "piano": ("piano",),
+        "percussion": None,
         "other": ("other",),
     },
+    "bs_roformer_4stem_musdb": dict(FOUR_STEM_MAPPING),
+    "mel_band_roformer_4stem_musdb": dict(FOUR_STEM_MAPPING),
     # BS-RoFormer 6-stem (MVSep 'BS Roformer Multi'): same 4 stems plus guitar
     # and piano as first-class outputs. MoisesDB "percussion" has no output
     # (it lands in "other") -> N/A, same convention as docs/bench/benchmarks.md.

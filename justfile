@@ -48,8 +48,9 @@ midi-monitor *ARGS="":
 bench-stems *ARGS="":
     uv run --with museval python -u scripts/bench_stems.py {{ARGS}}
 
-# Separation bench matrix (mission C1): 3 models (bs_roformer_6stem, demucs_v4,
-# mvsep_mega_53) x the versioned manifest (12 MoisesDB + 10 MAESTRO 60 s
+# Separation bench matrix (mission C1): 6 models (bs_roformer_6stem, demucs_v4, demucs_v4_6s,
+# bs_roformer_4stem_musdb, mel_band_roformer_4stem_musdb, mvsep_mega_53) x the
+# versioned manifest (12 MoisesDB + 10 MAESTRO 60 s
 # excerpts). Prerequisites checked in the script; per-cell results cached under
 # .workspace/bench (rerun resumes); refreshes the results table of
 # docs/bench/separation.md. Heavy — user-run only. Needs:
