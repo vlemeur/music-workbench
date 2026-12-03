@@ -182,21 +182,24 @@ def run_separation_bench(
     """Run the full (model x excerpt) matrix with resume; returns aggregates."""
     cache = cache or BenchCache()
     aggregates: dict[str, Any] = {}
-    for model_id in model_ids:
-        model = get_model(model_id)
-        for excerpt in manifest.excerpts:
+    # Excerpt-outer, model-inner: the first excerpt runs through every model,
+    # so a broken model shows up immediately instead of after a full pass.
+    for excerpt in manifest.excerpts:
+        try:
+            mixture, _sr, refs = load_excerpt_audio(excerpt, eval_root)
+        except FileNotFoundError as exc:
+            if skip_missing_data:
+                print(f"[skip] {excerpt.id}: {exc}")
+                continue
+            raise
+        for model_id in model_ids:
+            model = get_model(model_id)
             if cache.has("separation", model.model_id, excerpt.id):
                 continue
-            try:
-                mixture, _sr, refs = load_excerpt_audio(excerpt, eval_root)
-            except FileNotFoundError as exc:
-                if skip_missing_data:
-                    print(f"[skip] {excerpt.id}: {exc}")
-                    continue
-                raise
             print(f"[run] {model.model_id} x {excerpt.id}")
             payload = score_excerpt(model, excerpt, mixture, refs, eval_root)
             cache.store("separation", model.model_id, excerpt.id, payload)
-        aggregates[model_id] = aggregate_model(model, manifest, cache)
+    for model_id in model_ids:
+        aggregates[model_id] = aggregate_model(get_model(model_id), manifest, cache)
         cache.store_aggregate("separation", model_id, aggregates[model_id])
     return aggregates
