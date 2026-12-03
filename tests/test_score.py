@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -101,6 +102,8 @@ def test_svg_is_primary_output(tmp_path: Path) -> None:
     svg = sr.svg_path.read_text(encoding="utf-8")
     assert "<svg" in svg
     assert svg.count('class="note"') == 4  # one rendered note per transcribed note
+    # SMuFL glyph defs with real path data (fonts loaded, not a blank SVG)
+    assert len(re.findall(r'<path[^>]*d="M', svg)) >= 5
 
 
 def test_svg_contains_harmony_when_chords_included(tmp_path: Path) -> None:
@@ -126,6 +129,23 @@ def test_pdf_none_with_warning_when_cairosvg_absent(
     assert sr.pdf_path is None  # never a failure
     assert sr.musicxml_path.exists() and sr.svg_path is not None and sr.svg_path.exists()
     assert any("cairosvg" in w for w in sr.warnings)
+
+
+def test_verovio_failure_degrades_to_warning_not_crash(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Regression: a verovio load failure (e.g. MusicXML read mid-write by a
+    # concurrent Streamlit rerun) must not crash the tab.
+    def _boom(*args, **kwargs):
+        raise RuntimeError("verovio n'a pas pu charger le MusicXML")
+
+    monkeypatch.setattr("music_workbench.score.score.write_svg", _boom)
+    sr = score_from_transcription(
+        _result(_c_major_notes()), options=ScoreOptions(key="C major"), output_dir=tmp_path
+    )
+    assert sr.svg_path is None
+    assert sr.musicxml_path.exists()  # MusicXML still produced
+    assert any("verovio" in w for w in sr.warnings)
 
 
 def test_find_musescore_never_raises() -> None:

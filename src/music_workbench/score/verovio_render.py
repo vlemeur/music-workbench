@@ -8,6 +8,7 @@ renders SVG. PDF is derived from the SVG via cairosvg when available
 from __future__ import annotations
 
 import importlib
+import re
 from pathlib import Path
 
 # verovio layout options: wide page + auto line breaks keep the score readable.
@@ -21,15 +22,35 @@ VEROVIO_OPTIONS: dict[str, object] = {
 }
 
 
+def _verovio_resource_path() -> str:
+    """Path to verovio's bundled font data, computed at call time."""
+    from importlib.resources import files
+
+    return str(files("verovio") / "data")
+
+
 def render_svg(musicxml_path: Path) -> str:
     """Render a MusicXML file to an SVG string with verovio."""
     import verovio
 
     tk = verovio.toolkit()
+    # Set the resource path explicitly on every toolkit, BEFORE options: the
+    # import-time setDefaultResourcePath does not stick when verovio is
+    # imported lazily inside a Streamlit script run (fonts then fail to load).
+    tk.setResourcePath(_verovio_resource_path())
     tk.setOptions(VEROVIO_OPTIONS)
     if not tk.loadData(musicxml_path.read_text(encoding="utf-8")):
         raise RuntimeError(f"verovio n'a pas pu charger {musicxml_path}")
-    return tk.renderToSVG()
+    svg = tk.renderToSVG()
+    # Glyph sanity check: if the SMuFL fonts failed to load, the SVG is valid
+    # XML but renders BLANK (glyph defs with empty path data). Detect it instead
+    # of shipping a white page.
+    if len(re.findall(r'<path[^>]*d="M', svg)) < 5:
+        raise RuntimeError(
+            "verovio a rendu un SVG sans glyphes (polices Bravura/Leipzig non chargées "
+            f"depuis {_verovio_resource_path()})"
+        )
+    return svg
 
 
 def write_svg(musicxml_path: Path, svg_path: Path) -> Path:

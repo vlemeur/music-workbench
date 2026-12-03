@@ -2471,7 +2471,7 @@ def _render_transcription_tab() -> None:
             width="stretch",
         )
     if result.notes:
-        st.plotly_chart(_transcription_piano_roll_figure(result.notes), use_container_width=True)
+        st.plotly_chart(_transcription_piano_roll_figure(result.notes), width="stretch")
         with st.expander("Notes"):
             st.dataframe(
                 [
@@ -2598,12 +2598,18 @@ def _render_partition_tab() -> None:
             mime="image/svg+xml",
             width="stretch",
         )
-        # Render the score in-page (scrollable if wider than the column).
+        # Render the score in-page as an <img> data-URI (reliable inline SVG in
+        # Streamlit, unlike components.html iframes with huge inline SVG).
+        # White background: verovio glyphs are black on transparent, invisible
+        # on Streamlit's dark theme.
         svg_text = score_result.svg_path.read_text(encoding="utf-8")
-        components.html(
-            f'<div style="overflow-x: auto; max-width: 100%;">{svg_text}</div>',
-            height=600,
-            scrolling=True,
+        svg_b64 = base64.b64encode(svg_text.encode("utf-8")).decode("ascii")
+        st.markdown(
+            '<div style="background: #ffffff; overflow-x: auto; max-width: 100%; padding: 8px;">'
+            f'<img src="data:image/svg+xml;base64,{svg_b64}" '
+            'style="display: block; width: 100%; height: auto;">'
+            "</div>",
+            unsafe_allow_html=True,
         )
     if score_result.pdf_path is not None and score_result.pdf_path.exists():
         st.download_button(

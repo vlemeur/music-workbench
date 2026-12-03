@@ -5,6 +5,7 @@ MusicXML is always written; PDF only when a MuseScore 4 executable is found.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from music_workbench.chords.inspection import ChordSegment
@@ -57,20 +58,30 @@ def score_from_transcription(
 
     stem = result.source.stem or "transcription"
     musicxml_path = out_dir / f"{stem}_score.musicxml"
-    score.write("musicxml", fp=str(musicxml_path))
+    # Atomic write (tmp + os.replace): concurrent Streamlit reruns share out_dir
+    # and must never read a half-written MusicXML.
+    tmp_path = musicxml_path.with_suffix(".musicxml.tmp")
+    score.write("musicxml", fp=str(tmp_path))
+    os.replace(tmp_path, musicxml_path)
 
     # Primary engraving output: SVG via verovio (in-process, no binary).
-    svg_path = write_svg(musicxml_path, out_dir / f"{stem}_score.svg")
+    # Soft failure: a verovio load error degrades to a warning, never a crash.
+    svg_path: Path | None = None
+    try:
+        svg_path = write_svg(musicxml_path, out_dir / f"{stem}_score.svg")
+    except RuntimeError as exc:
+        warnings.append(f"verovio n'a pas pu rendre le MusicXML ({exc}) : SVG non généré.")
 
     # Optional PDF from the SVG via cairosvg; never blocks.
     pdf_path: Path | None = None
-    if cairosvg_available():
-        try:
-            pdf_path = svg_to_pdf(svg_path, out_dir / f"{stem}_score.pdf")
-        except Exception as exc:
-            warnings.append(f"Conversion SVG->PDF cairosvg a échoué ({exc}) : PDF non généré.")
-    else:
-        warnings.append(CAIROSVG_MISSING_WARNING)
+    if svg_path is not None:
+        if cairosvg_available():
+            try:
+                pdf_path = svg_to_pdf(svg_path, out_dir / f"{stem}_score.pdf")
+            except Exception as exc:
+                warnings.append(f"Conversion SVG->PDF cairosvg a échoué ({exc}) : PDF non généré.")
+        else:
+            warnings.append(CAIROSVG_MISSING_WARNING)
 
     return ScoreResult(
         musicxml_path=musicxml_path,
