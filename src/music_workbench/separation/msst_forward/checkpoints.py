@@ -63,8 +63,11 @@ class CheckpointSpec:
     ckpt_sha256: str | None = None
     ckpt_size: int | None = None
     # Official release served as a split zip (part.001 + part.002): the
-    # downloader fetches every part and concatenates them into ckpt_filename.
+    # downloader fetches every part, joins them and extracts the inner .ckpt.
     ckpt_url_parts: tuple[str, ...] | None = None
+    # Size of the joined split-zip archive (used to recognize an already-joined
+    # archive on disk); ckpt_size is the size of the EXTRACTED .ckpt.
+    ckpt_archive_size: int | None = None
     config_sha256: str | None = None
     config_size: int | None = None
 
@@ -186,7 +189,8 @@ CHECKPOINTS: dict[str, CheckpointSpec] = {
             "sidecar written after the parts are concatenated."
         ),
         ckpt_sha256=None,
-        ckpt_size=2_097_152_000 + 1_398_331_322,
+        ckpt_size=3_764_045_764,  # extracted .ckpt (the joined zip is 3_495_483_322)
+        ckpt_archive_size=2_097_152_000 + 1_398_331_322,
         config_sha256=None,
         config_size=4080,
     ),

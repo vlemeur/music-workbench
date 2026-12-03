@@ -176,8 +176,9 @@ def fetch_spec(
         # A previously mis-joined split zip has the right size but a PK
         # signature: reuse it directly as the joined archive (no re-download).
         joined = dest_dir / (spec.ckpt_filename + ".zip")
+        archive_size = spec.ckpt_archive_size or spec.ckpt_size
         reusable_zip = False
-        if ckpt_path.exists() and spec.ckpt_size == ckpt_path.stat().st_size:
+        if ckpt_path.exists() and archive_size == ckpt_path.stat().st_size:
             with ckpt_path.open("rb") as handle:
                 reusable_zip = handle.read(4) == b"PK\x03\x04"
         complete = (
