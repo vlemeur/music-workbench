@@ -1,9 +1,10 @@
 """Smoke test for the optional ``muscriptor`` extra (Kyutai/Mirelo, MIT).
 
-Loads the gated ``small`` transcription model from HuggingFace and transcribes
-a synthetic 10 s fixture (chord pad + ascending scale, generated here — no
-audio file is downloaded). Prints model-load time, inference time and the
-number of notes detected.
+Loads a gated muscriptor model from HuggingFace (``--model small`` by default;
+``medium``/``large`` for better quality at higher download/inference cost) and
+transcribes a synthetic 10 s fixture (chord pad + ascending scale, generated
+here — no audio file is downloaded). Prints model-load time, inference time
+and the number of notes detected.
 
 Runbook:
     1. Accept the license at https://huggingface.co/MuScriptor/muscriptor-small
@@ -12,7 +13,7 @@ Runbook:
        https://huggingface.co/settings/tokens). This script loads .env itself;
        an HF_TOKEN already exported in the environment takes precedence.
     3. uv sync --extra muscriptor
-    4. uv run python scripts/muscriptor_smoke.py
+    4. uv run python scripts/muscriptor_smoke.py [--model small|medium|large]
 
 Without HF_TOKEN (and no cached ``hf auth login`` token) the model load fails
 fast with a guided ``ModelDownloadError`` — no weights are downloaded.
@@ -20,6 +21,7 @@ fast with a guided ``ModelDownloadError`` — no weights are downloaded.
 
 from __future__ import annotations
 
+import argparse
 import os
 import sys
 import time
@@ -51,6 +53,15 @@ def make_fixture() -> tuple[torch.Tensor, int]:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--model",
+        choices=("small", "medium", "large"),
+        default="small",
+        help="HF model size keyword (default: small).",
+    )
+    args = parser.parse_args()
+
     try:
         from dotenv import load_dotenv
         from muscriptor.events import NoteStartEvent
@@ -71,13 +82,13 @@ def main() -> int:
 
     t0 = time.perf_counter()
     try:
-        model = TranscriptionModel.load_model("small")
+        model = TranscriptionModel.load_model(args.model)
     except ModelDownloadError as e:
         # Expected without HF_TOKEN: gated repo, clean guided message, no download.
         print(f"\nmodel load failed (expected without HF_TOKEN):\n{e}", file=sys.stderr)
         return 2
     load_s = time.perf_counter() - t0
-    print(f"model load: {load_s:.1f} s")
+    print(f"model load ({args.model}): {load_s:.1f} s")
 
     t0 = time.perf_counter()
     notes = 0
