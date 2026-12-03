@@ -30,7 +30,7 @@ dependencies = [
     "streamlit>=1.36.0",
     "plotly>=5.18.0",
     "music21>=10.5.0",
-    "verovio>=6.2.1",
+    "verovio>=6.4",
     # Remote ZIP reading (HTTP range requests) for scripts/fetch_moisesdb.py;
     # must be a locked dependency so CI's fresh `uv sync --locked` provides it.
     "zipwire>=0.6,<1",

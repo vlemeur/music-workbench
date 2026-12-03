@@ -104,6 +104,7 @@ SESSION_KEY_CHORD_BACKEND: str = "chord_backend"
 SESSION_KEY_CHORD_BENCHMARK: str = "chord_benchmark"
 SESSION_KEY_CHORD_SINGLE_HAND: str = "chord_single_hand"
 SESSION_KEY_TRANSCRIPTION_RESULT: str = "transcription_result"
+SESSION_KEY_SCORE_RESULT: str = "score_result"
 
 # Live Harmony session state keys
 SESSION_KEY_LIVE_NOTES: str = "live_notes"
@@ -2489,6 +2490,139 @@ def _render_transcription_tab() -> None:
             )
 
 
+COMMON_KEYS: tuple[str, ...] = tuple(
+    f"{t} {m}"
+    for t in ("C", "G", "D", "A", "E", "B", "F", "B-", "E-", "A-")
+    for m in ("major", "minor")
+)
+
+
+def _find_chords_lab() -> Path | None:
+    """Most recent chords_*.lab in the current stems dir, if any."""
+    stems_dir_str = st.session_state.get(SESSION_KEY_STEMS_DIR)
+    if not stems_dir_str:
+        return None
+    from urllib.parse import unquote
+
+    stems_dir = Path(unquote(str(stems_dir_str)))
+    if not stems_dir.exists():
+        return None
+    labs = sorted(stems_dir.glob("chords_*.lab"), key=lambda p: p.stat().st_mtime, reverse=True)
+    return labs[0] if labs else None
+
+
+def _render_partition_tab() -> None:
+    """Render the score (sheet music) tab, consuming the current transcription."""
+    from music_workbench.chords.inspection import read_chords_lab
+    from music_workbench.score import (
+        ScoreOptions,
+        SheetsUnavailableError,
+        muscriptor_sheets,
+        score_from_transcription,
+    )
+    from music_workbench.transcription.errors import TranscriptionError
+
+    result = st.session_state.get(SESSION_KEY_TRANSCRIPTION_RESULT)
+    if result is None:
+        st.info("Transcrivez d'abord un morceau dans l'onglet « Transcription ».")
+        return
+
+    st.caption(
+        f"Source : `{result.source.name}` — {len(result.notes)} notes — "
+        f"backend « {result.backend} »"
+    )
+
+    engine_options = ["Gravure music21 (SVG)"]
+    if result.backend == "muscriptor":
+        engine_options.append(
+            "Avancé : PDF par instrument + tablatures (MuScriptor, nécessite MuseScore 4)"
+        )
+    engine = st.selectbox("Moteur de gravure", engine_options)
+
+    # Key: detected value shown, editable before engraving.
+    detected_key = st.session_state.get("score_detected_key", "")
+    key_choices = ["Détection auto"] + list(COMMON_KEYS)
+    default_idx = key_choices.index(detected_key) if detected_key in key_choices else 0
+    key_choice = st.selectbox("Tonalité", key_choices, index=default_idx)
+    time_sig = st.selectbox("Signature rythmique", ["4/4", "3/4", "2/4", "6/8"], index=0)
+
+    chords_lab = _find_chords_lab()
+    include_chords = st.checkbox(
+        "Inclure la grille d'accords"
+        + (f" ({chords_lab.name})" if chords_lab else " (aucun .lab trouvé)"),
+        value=chords_lab is not None,
+        disabled=chords_lab is None,
+    )
+
+    if not st.button("📄 Générer la partition", type="primary"):
+        return
+
+    chords = read_chords_lab(chords_lab) if (include_chords and chords_lab) else None
+    try:
+        if engine.startswith("Avancé"):
+            score_result = muscriptor_sheets(result)
+        else:
+            options = ScoreOptions(
+                key=None if key_choice == "Détection auto" else key_choice,
+                time_signature=time_sig,
+                include_chords=include_chords and chords is not None,
+            )
+            score_result = score_from_transcription(result, chords=chords, options=options)
+    except (SheetsUnavailableError, TranscriptionError, ValueError) as exc:
+        st.error(str(exc))
+        return
+
+    st.session_state[SESSION_KEY_SCORE_RESULT] = score_result
+    st.session_state["score_detected_key"] = score_result.key
+
+    score_result = st.session_state[SESSION_KEY_SCORE_RESULT]
+    st.success(
+        f"Partition générée ({score_result.engine}) — tonalité {score_result.key}, "
+        f"{score_result.time_signature}"
+    )
+    for warning in score_result.warnings:
+        st.warning(warning)
+
+    st.download_button(
+        "⬇️ Download MusicXML",
+        data=score_result.musicxml_path.read_bytes(),
+        file_name=score_result.musicxml_path.name,
+        mime="application/vnd.recordare.musicxml+xml",
+        width="stretch",
+    )
+    if score_result.svg_path is not None and score_result.svg_path.exists():
+        st.download_button(
+            "⬇️ Download SVG",
+            data=score_result.svg_path.read_bytes(),
+            file_name=score_result.svg_path.name,
+            mime="image/svg+xml",
+            width="stretch",
+        )
+        # Render the score in-page (scrollable if wider than the column).
+        svg_text = score_result.svg_path.read_text(encoding="utf-8")
+        components.html(
+            f'<div style="overflow-x: auto; max-width: 100%;">{svg_text}</div>',
+            height=600,
+            scrolling=True,
+        )
+    if score_result.pdf_path is not None and score_result.pdf_path.exists():
+        st.download_button(
+            "⬇️ Download PDF",
+            data=score_result.pdf_path.read_bytes(),
+            file_name=score_result.pdf_path.name,
+            mime="application/pdf",
+            width="stretch",
+        )
+    for extra in score_result.extra_files:
+        if extra.suffix == ".pdf" and extra.exists():
+            st.download_button(
+                f"⬇️ {extra.name}",
+                data=extra.read_bytes(),
+                file_name=extra.name,
+                mime="application/pdf",
+            )
+
+
 def main() -> None:
     """
     Streamlit UI entrypoint.
@@ -2509,8 +2643,8 @@ def main() -> None:
 
     if active_workspace == "Audio Analysis":
         st.caption("Load a track, isolate its stems, explore chords, transcribe to MIDI.")
-        tab_split, tab_chords, tab_transcription = st.tabs(
-            ["Stem separation", "Chord detection", "Transcription"]
+        tab_split, tab_chords, tab_transcription, tab_partition = st.tabs(
+            ["Stem separation", "Chord detection", "Transcription", "Partition"]
         )
         with tab_split:
             _render_split_tab(model=selected_model, backend=sep_backend)
@@ -2518,6 +2652,8 @@ def main() -> None:
             _render_chords_tab()
         with tab_transcription:
             _render_transcription_tab()
+        with tab_partition:
+            _render_partition_tab()
     else:
         st.caption("Connect a MIDI keyboard to view live notes, chords, and exercises.")
         _render_live_harmony_tab()
