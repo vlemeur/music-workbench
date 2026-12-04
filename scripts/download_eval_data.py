@@ -307,8 +307,14 @@ def ensure_maestro_excerpt(excerpt: Excerpt, eval_dir: Path, zip_url: str, secon
 
 def ensure_maestro_midi(excerpt: Excerpt, eval_dir: Path, midi_zip_url: str) -> Path:
     """Fetch one MAESTRO MIDI file (range read from the public midi zip) into
-    .cache/eval/maestro/midi/<year>/<name>.mid. Idempotent (sha256 sidecar)."""
-    midi_rel = excerpt.source_id.rsplit(".", 1)[0] + ".mid"
+    .cache/eval/maestro/midi/<year>/<name>.midi. Idempotent (sha256 sidecar).
+
+    The real name inside the zip comes from the official metadata
+    (audio_filename -> midi_filename); MIDI files use .midi, not .mid.
+    """
+    from music_workbench.bench.gt import maestro_midi_relpath
+
+    midi_rel = maestro_midi_relpath(excerpt, eval_dir)
     midi_path = eval_dir / "maestro" / "midi" / midi_rel
     if midi_path.exists():
         logger.info("midi already present: %s", midi_path)
@@ -326,7 +332,7 @@ def ensure_maestro_midi(excerpt: Excerpt, eval_dir: Path, midi_zip_url: str) -> 
         logger.info("extracting %s (%.2f MB) from remote midi zip", match, size_mb)
         with midi_path.open("wb") as handle:
             rz.read_into(match, handle)
-    midi_path.with_suffix(".mid.sha256").write_text(
+    (midi_path.parent / (midi_path.name + ".sha256")).write_text(
         f"{sha256_of_file(midi_path)}  {midi_path.name}\n", encoding="utf-8"
     )
     logger.info("midi written: %s", midi_path)

@@ -141,6 +141,16 @@ def test_transcription_gt_maestro_window(tmp_path: Path) -> None:
     )
     midi_dir = tmp_path / "maestro" / "midi" / "2008"
     midi_dir.mkdir(parents=True)
+    # official metadata maps audio_filename -> midi_filename (.midi extension)
+    (tmp_path / "maestro" / "maestro-v3.0.0.json").write_text(
+        json.dumps(
+            {
+                "audio_filename": {"0": "2008/piece.wav"},
+                "midi_filename": {"0": "2008/piece.midi"},
+            }
+        ),
+        encoding="utf-8",
+    )
     pm = pretty_midi.PrettyMIDI()
     inst = pretty_midi.Instrument(program=0)
     inst.notes.append(pretty_midi.Note(velocity=80, pitch=60, start=10.5, end=11.0))  # in window
@@ -148,7 +158,7 @@ def test_transcription_gt_maestro_window(tmp_path: Path) -> None:
     # after the window: excluded
     inst.notes.append(pretty_midi.Note(velocity=80, pitch=64, start=200.0, end=201.0))
     pm.instruments.append(inst)
-    pm.write(str(midi_dir / "piece.mid"))
+    pm.write(str(midi_dir / "piece.midi"))
 
     notes = gt.transcription_gt(excerpt, eval_root=tmp_path)
     assert notes is not None

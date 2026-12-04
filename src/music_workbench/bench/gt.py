@@ -243,13 +243,31 @@ def urmp_gt_notes(excerpt: Excerpt, eval_root: Path = EVAL_DATA_DIR) -> list[Not
     return notes
 
 
+def maestro_midi_relpath(excerpt: Excerpt, eval_root: Path = EVAL_DATA_DIR) -> str:
+    """Real path of the MAESTRO MIDI file inside the midi zip, from the official
+    metadata (maestro-v3.0.0.json maps audio_filename -> midi_filename; the MIDI
+    files use the .midi extension, NOT the .mid guess)."""
+    meta_path = eval_root / "maestro" / "maestro-v3.0.0.json"
+    if not meta_path.exists():
+        raise FileNotFoundError(
+            f"MAESTRO metadata missing at {meta_path} — run "
+            "scripts/download_eval_data.py --dataset maestro first."
+        )
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    audio = meta["audio_filename"]
+    midis = meta["midi_filename"]
+    hit = next((i for i, v in audio.items() if v == excerpt.source_id), None)
+    if hit is None:
+        raise ValueError(f"audio_filename {excerpt.source_id!r} not in MAESTRO metadata")
+    return str(midis[hit])
+
+
 def maestro_midi_path(excerpt: Excerpt, eval_root: Path = EVAL_DATA_DIR) -> Path:
     """Path of the official MAESTRO MIDI file for one excerpt (fetched with --with-midi).
 
-    Same relative layout as the audio files: <eval>/maestro/midi/<year>/<name>.mid.
+    Same relative layout as the audio files: <eval>/maestro/midi/<year>/<name>.midi.
     """
-    midi_rel = excerpt.source_id.rsplit(".", 1)[0] + ".mid"
-    return eval_root / "maestro" / "midi" / midi_rel
+    return eval_root / "maestro" / "midi" / maestro_midi_relpath(excerpt, eval_root)
 
 
 def _excerpt_window(excerpt: Excerpt, eval_root: Path) -> tuple[float, float]:
