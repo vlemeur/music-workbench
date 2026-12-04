@@ -96,14 +96,20 @@ FRAME_DT_S = 0.0625  # 62.5 ms frames (MuScriptor frame-wise evaluation)
 def _note_columns(
     notes: list[Any],
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
-    """Split note objects into (intervals (n,2), pitches (n,), instruments or None)."""
-    intervals = np.array([[n.onset, n.offset] for n in notes], dtype=np.float64).reshape(-1, 2)
-    pitches = np.array([n.pitch for n in notes], dtype=np.int64)
+    """Split note objects into (intervals (n,2), pitches (n,), instruments or None).
+
+    Zero/negative-duration notes are dropped: mir_eval requires strictly
+    positive durations and backends can emit degenerate (offset == onset)
+    notes; dropping them on BOTH sides is the standard, symmetric handling.
+    """
+    kept = [n for n in notes if n.offset > n.onset]
+    intervals = np.array([[n.onset, n.offset] for n in kept], dtype=np.float64).reshape(-1, 2)
+    pitches = np.array([n.pitch for n in kept], dtype=np.int64)
     instruments = None
-    first_inst = getattr(notes[0], "instrument", None) if notes else None
+    first_inst = getattr(kept[0], "instrument", None) if kept else None
     # "unknown" (Basic Pitch has no instrument identity) counts as no label
     if first_inst is not None and first_inst != "unknown":
-        instruments = np.array([n.instrument for n in notes], dtype=object)
+        instruments = np.array([n.instrument for n in kept], dtype=object)
     return intervals, pitches, instruments
 
 
@@ -118,7 +124,7 @@ def transcription_f1(ref_notes: list[Any], est_notes: list[Any]) -> dict[str, fl
 
     ref_iv, ref_pitch, ref_inst = _note_columns(ref_notes)
     est_iv, est_pitch, est_inst = _note_columns(est_notes)
-    if len(ref_notes) == 0 or len(est_notes) == 0:
+    if len(ref_iv) == 0 or len(est_iv) == 0:
         return {"onset_f1": 0.0, "offset_f1": 0.0, "frame_f1": 0.0, "multi_f1": float("nan")}
 
     onset_p, onset_r, _ = mt.onset_precision_recall_f1(
@@ -142,8 +148,8 @@ def transcription_f1(ref_notes: list[Any], est_notes: list[Any]) -> dict[str, fl
     multi_f1 = float("nan")
     if ref_inst is not None and est_inst is not None:
         multi_matches = sum(1 for i, j in matches if ref_inst[i] == est_inst[j])
-        multi_p = multi_matches / len(est_notes)
-        multi_r = multi_matches / len(ref_notes)
+        multi_p = multi_matches / len(est_iv)
+        multi_r = multi_matches / len(ref_iv)
         multi_f1 = 2 * multi_p * multi_r / (multi_p + multi_r) if (multi_p + multi_r) else 0.0
     return {
         "onset_f1": _f1(onset_p, onset_r),

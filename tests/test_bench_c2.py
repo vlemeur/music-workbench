@@ -69,6 +69,16 @@ def test_transcription_f1_empty_side() -> None:
     assert out["onset_f1"] == 0.0 and np.isnan(out["multi_f1"])
 
 
+def test_transcription_f1_drops_zero_duration_notes() -> None:
+    """mir_eval requires strictly positive durations: degenerate notes
+    (offset == onset, emitted by some backends) are dropped on BOTH sides."""
+    ref = [_note(60, 0.0, 1.0), _note(64, 1.0, 1.0)]  # second is zero-duration
+    est = [_note(60, 0.0, 1.0), _note(67, 2.0, 2.0)]  # second is zero-duration
+    out = metrics.transcription_f1(ref, est)
+    assert out["onset_f1"] == pytest.approx(1.0)  # only the real notes count
+    assert out["multi_f1"] == pytest.approx(1.0)
+
+
 # --- chord_csr (mir_eval.chord, segment-majority sampling) -------------------
 
 

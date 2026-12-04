@@ -189,8 +189,8 @@ def _parse_notes_file(path: Path, group: str, start_s: float, seconds: float) ->
         if len(parts) < 3:
             continue
         onset_s, pitch_hz, duration = float(parts[0]), float(parts[1]), float(parts[2])
-        if pitch_hz <= 0:
-            continue  # silent frame marker
+        if pitch_hz <= 0 or duration <= 0:
+            continue  # silent frame marker / degenerate zero-duration note
         onset, offset = onset_s - start_s, onset_s + duration - start_s
         if offset <= 0.0 or onset >= seconds:
             continue
