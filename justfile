@@ -36,7 +36,7 @@ download-msst-checkpoints *ARGS="":
 midi-monitor *ARGS="":
     uv run python -u scripts/midi_monitor.py {{ARGS}}
 
-# Separation bench matrix (mission C1): 6 models (bs_roformer_6stem, demucs_v4, demucs_v4_6s,
+# Separation bench matrix: 6 models (bs_roformer_6stem, demucs_v4, demucs_v4_6s,
 # bs_roformer_4stem_musdb, mel_band_roformer_4stem_musdb, mvsep_mega_53) x the
 # versioned manifest (12 MoisesDB + 10 MAESTRO 60 s
 # excerpts). Prerequisites checked in the script; per-cell results cached under
@@ -49,23 +49,24 @@ midi-monitor *ARGS="":
 bench-separation *ARGS="":
     uv run --with museval python -u scripts/bench_separation.py {{ARGS}}
 
-# Benchmark chord-detection backends (Madmom, ChordMini, ...) on one audio file.
+# Chord-detection tools. Single file = runtime/stats smoke (no GT, no CSR):
 #   just bench-chords song.wav                          # all backends
 #   just bench-chords song.wav --backend madmom --backend chordmini
-# Mission C2 decision matrix (CSR via mir_eval.chord over the manifest, GT =
-# MAESTRO MIDI-derived chords; "other" stem reused from the C1 cache):
-#   just bench-chords --manifest
+# Decision probe on IDMT-SMT-CHORDS (rich human-reference GT). Needs:
+#   uv run python scripts/download_eval_data.py --dataset idmt-chords
+#   just bench-chords --probe 4
+#   just bench-chords --probe 4 --models madmom,chordmini_btc,chordmini_chordnet
 bench-chords *ARGS="":
     uv run python -u scripts/bench_chords.py {{ARGS}}
 
-# Transcription bench matrix (mission C2): {mix, stem} x {conditioning off, on}
+# Transcription bench matrix: {mix, stem} x {conditioning off, on}
 # x {basic-pitch-onnx, muscriptor-medium} over the manifest excerpts with a MIDI
-# GT (MAESTRO; MoisesDB has none -> N/A-GT). The "stem" input reuses the C1
+# GT (MAESTRO; MoisesDB has none -> N/A-GT). The "stem" input reuses the
 # bs_roformer_6stem cache. Per-cell results cached under .workspace/bench (rerun
 # resumes); refreshes the results table of docs/bench/transcription.md.
 # Heavy — user-run only. Needs:
 #   uv run python scripts/download_eval_data.py --dataset maestro --with-midi
-#   just bench-separation -- --models bs_roformer_6stem   # C1 stem cache
+#   just bench-separation -- --models bs_roformer_6stem   # stem cache
 #   HF_TOKEN in the env or in the repo .env (gated MuScriptor repo;
 #   basic-pitch-onnx needs none) — see .env.example
 #   just bench-transcription

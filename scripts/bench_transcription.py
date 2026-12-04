@@ -1,4 +1,4 @@
-"""Run the transcription bench matrix over the versioned manifest (mission C2).
+"""Run the transcription bench matrix over the versioned manifest.
 
 Run it yourself (heavy compute + model weights, never from an agent session):
 
@@ -7,13 +7,13 @@ Run it yourself (heavy compute + model weights, never from an agent session):
 
 Matrix: {mix, stem} x {conditioning off, on} x {basic-pitch-onnx,
 muscriptor-medium} over the manifest excerpts that have a MIDI GT (MAESTRO;
-MoisesDB v0.1 has none -> N/A-GT, skipped). The "stem" input reuses the C1
+MoisesDB v0.1 has none -> N/A-GT, skipped). The "stem" input reuses the
 BS-RoFormer 6-stem cache, never re-separates.
 
 Prerequisites checked up front:
 - eval excerpts + MAESTRO MIDI under .cache/eval/ (scripts/download_eval_data.py
   --dataset maestro --with-midi);
-- C1 stems under .workspace/bench/stems/separation/bs_roformer_6stem/
+- separated stems under .workspace/bench/stems/separation/bs_roformer_6stem/
   (`just bench-separation --models bs_roformer_6stem`);
 - HF_TOKEN for muscriptor (gated HF repo), from the environment OR the
   git-ignored repo .env (exported env wins; see .env.example) — Basic Pitch
@@ -70,7 +70,7 @@ def check_prerequisites(model_ids: list[str]) -> list[str]:
         missing = missing_prerequisites(get_model(model_id).checkpoint_spec_id or "")
         if missing:
             problems.append(
-                f"C1 stem cache needs checkpoint {model_id}: missing {missing} — run "
+                f"stem cache needs checkpoint {model_id}: missing {missing} — run "
                 "scripts/download_msst_checkpoints.py --accept-unknown-license, then "
                 f"`just bench-separation --models {model_id}`"
             )
@@ -91,7 +91,7 @@ def main() -> None:
         default=3,
         help="number of URMP excerpts for the app-separator mini-check "
         "(6-stem 'other' stem vs oracle stem, SDR) — quantified limitation, "
-        "not a matrix column (mission C2c)",
+        "not a matrix column",
     )
     args = parser.parse_args()
 
@@ -126,7 +126,7 @@ def main() -> None:
     cache = BenchCache()
     aggregates = run_transcription_bench(manifest, model_ids, cache)
 
-    # C2c: quantified limitation — app separator's "other" stem vs URMP oracle
+    # quantified limitation — app separator's "other" stem vs URMP oracle
     # stems on the first N URMP excerpts (mini-check, not a matrix column).
     from music_workbench.bench.report import (
         render_app_separator_markdown,

@@ -126,7 +126,7 @@ def render_chords_markdown(aggregates: dict[str, dict[str, Any]]) -> str:
         "",
         "N = total excerpts scored (URMP body + MAESTRO control; MoisesDB is "
         "N/A-GT). GT chords are derived from the dataset MIDI/note annotations "
-        "— see the ECART note in this doc; CSR is mir_eval.chord with standard "
+        "CSR is mir_eval.chord with standard "
         "segment-majority sampling.",
     ]
     first = next(iter(aggregates.values()), {})
@@ -136,7 +136,7 @@ def render_chords_markdown(aggregates: dict[str, dict[str, Any]]) -> str:
 
 
 def render_app_separator_markdown(check: dict[str, Any]) -> str:
-    """Mini-table for the C2c app-separator check (SDR of the 6-stem 'other'
+    """Mini-table for the app-separator check (SDR of the 6-stem 'other'
     stem vs each URMP oracle stem, on a few excerpts only — a quantified
     limitation, not a matrix column)."""
     lines = [
@@ -155,6 +155,39 @@ def render_app_separator_markdown(check: dict[str, Any]) -> str:
             lines.append(
                 f"| {excerpt_id} | {r['track_n']} | {r['instrument']} | {r['sdr_db']:.2f} |"
             )
+    return "\n".join(lines)
+
+
+def render_probe_markdown(aggregates: dict[str, dict[str, Any]]) -> str:
+    """IDMT rich-GT probe table: CSR on full rich labels + per-quality
+    breakdown + emitted-label richness, per backend."""
+    qualities = ("maj", "min", "7", "maj7", "min7", "min7b5", "power", "other", "N")
+    lines = [
+        "| backend | CSR Exact (rich) | CSR MajMin | CSR Mirex | "
+        + " | ".join(qualities)
+        + " | unique labels est | N wavs |",
+        "|" + "---|" * (4 + len(qualities) + 2),
+    ]
+    for model_id, agg in aggregates.items():
+        c = agg.get("csr_mean", {})
+        pq = agg.get("per_quality_exact", {})
+        cells = [
+            model_id,
+            _fmt(c.get("csr_exact")),
+            _fmt(c.get("csr_majmin")),
+            _fmt(c.get("csr_mirex")),
+        ]
+        cells += [_fmt(pq.get(q)) for q in qualities]
+        cells += [str(agg.get("unique_labels_est", 0)), str(agg.get("n_wavs", 0))]
+        lines.append("| " + " | ".join(cells) + " |")
+    lines += [
+        "",
+        "IDMT-SMT-CHORDS (Zenodo 7544213, CC BY-NC-ND 4.0, MIDI-synthesized audio — "
+        "documented caveat): rich human-reference GT (maj/min/maj7/min7/7/min7b5/"
+        "power + inversions). CSR Exact here is on FULL rich labels (sanitized). "
+        "The per-quality columns are Exact accuracy within each quality class; "
+        '"unique labels est" is the emitted-vocabulary richness.',
+    ]
     return "\n".join(lines)
 
 

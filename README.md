@@ -102,7 +102,7 @@ The decision benchmark for the separation backend (manifest, N=12 MoisesDB +
 
 ```bash
 just bench-separation          # decision bench: 6 models x manifest, resumable (heavy, user-run)
-just bench-chords song.wav     # chord-detection backends on one file (superseded by the C2 chord bench)
+just bench-chords song.wav     # chord-detection backends on one file (rich-label probe: docs/bench/chords.md)
 ```
 
 ## 🛠️ Development

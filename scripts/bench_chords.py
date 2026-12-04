@@ -1,23 +1,19 @@
-"""Chord-detection bench entry point, two modes.
+"""Chord-detection tools, two modes.
 
-1. Single-file runtime/stats (original `just bench-chords` behavior):
+1. Single-file runtime/stats (smoke tool on one user file — no GT, no CSR):
 
        just bench-chords song.wav                          # all backends
        just bench-chords song.wav --backend madmom
 
-   Runtime + segment stats per backend on one user file. No GT, no CSR —
-   this is the smoke/runtime tool, not the decision bench.
+2. Decision probe over IDMT-SMT-CHORDS (rich human-reference GT):
 
-2. Decision matrix over the versioned manifest (mission C2):
+       just bench-chords --probe 4
+       just bench-chords --probe 4 --models madmom,chordmini_btc,chordmini_chordnet
 
-       just bench-chords --manifest                        # all backends
-       just bench-chords --manifest --models madmom,chordmini_btc
-
-   {mix, other-stem} x {chordmini_btc, madmom} on the manifest excerpts with a
-   chord GT (MAESTRO; the "other" stem is reused from the C1 cache). Scored
-   with CSR Exact/MajMin/Mirex via mir_eval.chord (standard segment-majority
-   sampling). Cells are cached under .workspace/bench (rerun resumes) and the
-   results table of docs/bench/chords.md is refreshed.
+   CSR Exact on full rich labels + per-quality breakdown + emitted richness,
+   on a seeded subset of N wavs. Cells cached under .workspace/bench (rerun
+   resumes); the probe table of docs/bench/chords.md is refreshed between its
+   PROBE-RESULTS markers.
 
 Heavy — run it yourself, never from an agent session.
 """
@@ -32,7 +28,7 @@ from music_workbench.chords.benchmark import benchmark_chord_detection
 from music_workbench.chords.detection import list_chord_detection_backends
 from music_workbench.progress import print_progress
 
-CHORD_MODELS = ("madmom", "chordmini_btc")
+CHORD_MODELS = ("madmom", "chordmini_btc", "chordmini_chordnet")
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -42,7 +38,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "input_wav",
         type=Path,
         nargs="?",
-        help="Input WAV file to analyze (single-file mode; omit with --manifest)",
+        help="Input WAV file to analyze (single-file mode; omit with --probe)",
     )
     parser.add_argument(
         "--backend",
@@ -58,55 +54,68 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Directory where backend .lab files will be written (single-file mode)",
     )
     parser.add_argument(
-        "--manifest",
-        action="store_true",
-        help="run the C2 decision matrix over the versioned manifest instead of one file",
+        "--probe",
+        type=int,
+        default=0,
+        metavar="N_WAVS",
+        help="run the rich-GT probe on N seeded IDMT-SMT-CHORDS wavs "
+        "(needs scripts/download_eval_data.py --dataset idmt-chords)",
     )
     parser.add_argument(
         "--models",
         default=",".join(CHORD_MODELS),
-        help="comma-separated bench model ids for --manifest mode",
+        help="comma-separated bench model ids for --probe mode",
     )
     return parser
 
 
-def _run_manifest_mode(model_ids: list[str]) -> None:
+def _run_probe(model_ids: list[str], n_wavs: int) -> None:
     from music_workbench.bench.cache import BenchCache
-    from music_workbench.bench.chords import run_chords_bench
-    from music_workbench.bench.manifest import load_manifest
+    from music_workbench.bench.chord_probe import run_chord_probe
     from music_workbench.bench.registry import TASKS
-    from music_workbench.bench.report import render_chords_markdown, update_doc_block
+    from music_workbench.bench.report import render_probe_markdown
 
-    task = TASKS["chords"]
-    manifest = load_manifest(task.manifest_path)
-    print(f"Manifest v{manifest.version}: {len(manifest.excerpts)} excerpts, models: {model_ids}")
-    aggregates = run_chords_bench(manifest, model_ids, BenchCache())
-    task.doc_path.parent.mkdir(parents=True, exist_ok=True)
-    if task.doc_path.exists():
-        update_doc_block(task.doc_path, render_chords_markdown(aggregates))
-        print(f"Updated results table in {task.doc_path}")
-    for key, agg in aggregates.items():
-        m = agg["metrics"]
+    probe_agg = run_chord_probe(model_ids, n_wavs=n_wavs, cache=BenchCache())
+    for model_id, agg in probe_agg.items():
+        c = agg["csr_mean"]
+        pq = {k: round(v, 3) for k, v in agg["per_quality_exact"].items()}
         print(
-            f"[{key}] N={agg['n_excerpts']} CSR exact {m['csr_exact']['mean']:.3f} "
-            f"majmin {m['csr_majmin']['mean']:.3f} mirex {m['csr_mirex']['mean']:.3f}"
+            f"[probe {model_id}] N={agg['n_wavs']} wavs CSR exact {c['csr_exact']:.3f} "
+            f"majmin {c['csr_majmin']:.3f} | unique labels est {agg['unique_labels_est']} "
+            f"| per-quality {pq}"
         )
+    task = TASKS["chords"]
+    doc = task.doc_path
+    doc.parent.mkdir(parents=True, exist_ok=True)
+    if doc.exists():
+        text = doc.read_text(encoding="utf-8")
+        block = render_probe_markdown(probe_agg)
+        m_start, m_end = "<!-- PROBE-RESULTS:START -->", "<!-- PROBE-RESULTS:END -->"
+        lead = "Auto-generated from the IDMT probe cache — do not edit by hand."
+        new = f"{m_start}\n\n{lead}\n\n{block}\n\n{m_end}"
+        if m_start in text and m_end in text:
+            before, rest = text.split(m_start, 1)
+            _old, after = rest.split(m_end, 1)
+            doc.write_text(before + new + after, encoding="utf-8")
+        else:
+            doc.write_text(text.rstrip("\n") + "\n\n" + new + "\n", encoding="utf-8")
+        print(f"Updated probe table in {doc}")
 
 
 def main() -> None:
     parser = _build_parser()
     args = parser.parse_args()
 
-    if args.manifest:
+    if args.probe > 0:
         model_ids = [m.strip() for m in args.models.split(",") if m.strip()]
         unknown = [m for m in model_ids if m not in CHORD_MODELS]
         if unknown:
             raise SystemExit(f"Unknown models {unknown}; available: {list(CHORD_MODELS)}")
-        _run_manifest_mode(model_ids)
+        _run_probe(model_ids, args.probe)
         return
 
     if args.input_wav is None:
-        parser.error("input_wav is required unless --manifest is given")
+        parser.error("input_wav is required unless --probe is given")
 
     backend_ids = args.backends or [
         backend.backend_id for backend in list_chord_detection_backends()

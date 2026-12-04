@@ -10,13 +10,13 @@ committed, files stay under .cache/eval/):
   by -start_s and clipped to [0, excerpt_seconds].
 - MoisesDB v0.1: NO MIDI ground truth exists in the public v0.1 release (only
   per-stem audio + data.json). Transcription cells on MoisesDB are therefore
-  N/A-GT and skipped (documented ECART in docs/bench/transcription.md), never
+  N/A-GT and skipped (see docs/bench/transcription.md), never
   scored against a fabricated reference.
 
-Chord GT (task "chords"): neither dataset ships chord annotations. The GT is
-DERIVED from the MAESTRO MIDI (see ``chords_from_midi_notes``) — a documented
-ECART, not a human annotation; CSR numbers on it are relative comparisons
-between backends, not absolute chord-recognition scores.
+Chord GT: none of the song datasets ships chord annotations, and the old
+Chord quality is measured by
+the IDMT-SMT-CHORDS probe (bench/chord_probe.py), whose GT is rich and
+human-referenced.
 
 Instrument labels use the MuScriptor MT3_FULL_PLUS group names (35 groups), the
 same vocabulary as transcription.STEM_TO_MT3_GROUPS, so the multi-F1 compares
@@ -30,8 +30,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
-
-import numpy as np
 
 from music_workbench.bench.manifest import Excerpt
 from music_workbench.bench.registry import EVAL_DATA_DIR
@@ -287,7 +285,7 @@ def transcription_gt(excerpt: Excerpt, eval_root: Path = EVAL_DATA_DIR) -> list[
     if excerpt.dataset == "urmp":
         return urmp_gt_notes(excerpt, eval_root)
     if excerpt.dataset != "maestro":
-        return None  # MoisesDB v0.1 ships no MIDI (documented ECART)
+        return None  # MoisesDB v0.1 ships no MIDI
     import pretty_midi
 
     midi_path = maestro_midi_path(excerpt, eval_root)
@@ -318,93 +316,13 @@ def transcription_gt(excerpt: Excerpt, eval_root: Path = EVAL_DATA_DIR) -> list[
     return notes
 
 
-# ---------------------------------------------------------------------------
-# Derived chord GT from MIDI notes (ECART: no human chord annotations in
-# MAESTRO/MoisesDB). Segments break at every onset where the active pitch-class
-# set changes; the label is root (lowest active note) + quality from the
-# interval multiset. Used ONLY for relative backend comparison on MAESTRO.
-# ---------------------------------------------------------------------------
-
-_PITCH_CLASS_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
-
-
-def _quality_label(intervals_from_root: frozenset[int]) -> str:
-    if {4, 7} <= intervals_from_root:
-        return ""  # major: bare root label, mir_eval convention
-    if {3, 7} <= intervals_from_root:
-        return ":min"
-    if {3, 6} <= intervals_from_root:
-        return ":dim"
-    if {4, 8} <= intervals_from_root:
-        return ":aug"
-    if {5, 7} <= intervals_from_root:
-        return ":sus4"
-    if {2, 7} <= intervals_from_root:
-        return ":sus2"
-    return ":maj"  # unrecognized triad: default to major quality on the root
-
-
-def chords_from_midi_notes(notes: list[Note]) -> tuple[np.ndarray, list[str]]:
-    """Derive (intervals, labels) chord segments from GT notes.
-
-    A new segment starts at each note onset that changes the sounding
-    pitch-class set; empty stretches are labeled "N" (mir_eval NO_CHORD).
-    """
-    if not notes:
-        return np.zeros((0, 2)), []
-    events: list[tuple[float, int, bool]] = []  # (time, pitch, is_onset)
-    for n in notes:
-        events.append((n.onset, n.pitch, True))
-        events.append((n.offset, n.pitch, False))
-    events.sort(key=lambda e: (e[0], not e[2]))  # offsets before onsets at equal time
-    active: dict[int, int] = {}  # pitch -> count
-    intervals: list[list[float]] = []
-    labels: list[str] = []
-    seg_start = 0.0
-    seg_pcs: frozenset[int] = frozenset()  # pitch classes sounding during the open segment
-    seg_pitches: list[int] = []  # actual pitches sounding during the open segment
-    for time, pitch, is_onset in events:
-        if is_onset:
-            active[pitch] = active.get(pitch, 0) + 1
-        else:
-            active[pitch] -= 1
-            if active[pitch] <= 0:
-                del active[pitch]
-        new_pcs = frozenset(p % 12 for p in active)
-        if new_pcs != seg_pcs:
-            if time > seg_start:  # skip zero-length boundaries between same-time events
-                intervals.append([seg_start, time])
-                if not seg_pitches:
-                    labels.append("N")
-                else:
-                    root_pc = min(seg_pitches) % 12
-                    rel = frozenset((p % 12 - root_pc) % 12 for p in seg_pitches)
-                    labels.append(_PITCH_CLASS_NAMES[root_pc] + _quality_label(rel))
-            seg_start = time
-            seg_pcs = new_pcs
-            seg_pitches = list(active.keys())
-    return np.asarray(intervals, dtype=np.float64).reshape(-1, 2), labels
-
-
-def chords_gt(
-    excerpt: Excerpt, eval_root: Path = EVAL_DATA_DIR
-) -> tuple[np.ndarray, list[str]] | None:
-    """Chord GT for one excerpt: derived from the MAESTRO MIDI (ECART, see module doc)."""
-    notes = transcription_gt(excerpt, eval_root)
-    if notes is None:
-        return None
-    return chords_from_midi_notes(notes)
-
-
 def gt_summary(excerpt: Excerpt, eval_root: Path = EVAL_DATA_DIR) -> dict[str, Any]:
     """Small provenance summary stored with each C2 result cell."""
     notes = transcription_gt(excerpt, eval_root)
     if notes is None:
         return {"gt": "none (MoisesDB v0.1 has no MIDI; N/A-GT cell)"}
-    chords = chords_from_midi_notes(notes)
     gt_src = "urmp_notes" if excerpt.dataset == "urmp" else "maestro_midi"
     return {
         "gt": gt_src,
         "gt_notes": len(notes),
-        "gt_chord_segments": len(chords[1]),
     }

@@ -1,4 +1,4 @@
-"""Unit tests for the C2 bench tasks (transcription + chords): metrics, GT, cache.
+"""Unit tests for the bench tasks (transcription + chords): metrics, GT, cache.
 
 All synthetic — no dataset, no checkpoint, no network. The mir_eval-backed
 metric functions are exercised against the real mir_eval (locked dep).
@@ -136,25 +136,6 @@ def test_gm_program_to_mt3_group() -> None:
         gt.gm_program_to_mt3_group(200)
 
 
-def test_chords_from_midi_notes_segments_and_qualities() -> None:
-    notes = [
-        _note(60, 0.0, 1.0),  # C
-        _note(64, 0.0, 1.0),  # E
-        _note(67, 0.0, 1.0),  # G -> C major
-        _note(57, 2.0, 3.0),  # A
-        _note(60, 2.0, 3.0),  # C
-        _note(64, 2.0, 3.0),  # E -> A minor
-    ]
-    iv, labels = gt.chords_from_midi_notes(notes)
-    assert iv.tolist() == [[0.0, 1.0], [1.0, 2.0], [2.0, 3.0]]
-    assert labels == ["C", "N", "A:min"]
-
-
-def test_chords_from_midi_notes_empty() -> None:
-    iv, labels = gt.chords_from_midi_notes([])
-    assert iv.shape == (0, 2) and labels == []
-
-
 def test_transcription_gt_maestro_window(tmp_path: Path) -> None:
     """Synthetic MAESTRO excerpt: GT notes shifted by start_s and clipped."""
     import pretty_midi
@@ -200,7 +181,7 @@ def test_transcription_gt_moisesdb_is_none(tmp_path: Path) -> None:
     assert gt.transcription_gt(excerpt, eval_root=tmp_path) is None
 
 
-# --- URMP (mission C2b) --------------------------------------------------------
+# --- URMP ---------------------------------------------------------------------
 
 
 def test_urmp_instrument_to_mt3_group_justified_table() -> None:
@@ -237,6 +218,61 @@ def test_urmp_gt_notes_window_and_instruments(tmp_path: Path) -> None:
     by_pitch = {n.pitch: n for n in notes}
     assert by_pitch[69].onset == pytest.approx(0.5) and by_pitch[69].instrument == "violin"
     assert by_pitch[48].instrument == "cello" and by_pitch[48].offset == pytest.approx(2.5)
+
+
+# --- Chord probe (IDMT-SMT-CHORDS, rich GT) -----------------------------------
+
+
+def test_quality_of_rich_labels() -> None:
+    from music_workbench.bench.chord_probe import _quality_of
+
+    assert _quality_of("C:maj") == "maj" or _quality_of("C") == "maj"
+    assert _quality_of("C") == "maj"
+    assert _quality_of("A:min") == "min"
+    assert _quality_of("G:7") == "7"
+    assert _quality_of("Bb:maj7") == "maj7"
+    assert _quality_of("D:min7") == "min7"
+    assert _quality_of("F#:min7b5") == "min7b5"
+    assert _quality_of("C:5") == "power"
+    assert _quality_of("N") == "N"
+    assert _quality_of("C/E") == "maj"  # slash dropped by sanitize first
+
+
+def test_idmt_gt_lab_per_category(tmp_path: Path) -> None:
+    from music_workbench.bench.chord_probe import idmt_gt, idmt_wavs
+
+    # IDMT layout: one annotation .lab per category dir, shared by that
+    # category's wavs (same progression rendered with different samplers).
+    root = tmp_path / "idmt_chords"
+    ng = root / "non_guitar"
+    ng.mkdir(parents=True)
+    (ng / "piano_a.wav").write_bytes(b"")
+    (ng / "piano_b.wav").write_bytes(b"")
+    (ng / "non_guitar_annotation.lab").write_text(
+        "0.0\t2.0\tC:maj\n2.0\t4.0\tA:min7\n", encoding="utf-8"
+    )
+    gt = idmt_gt(root)
+    assert sorted(gt) == ["piano_a.wav", "piano_b.wav"]
+    iv, labels = gt["piano_a.wav"]
+    assert iv.tolist() == [[0.0, 2.0], [2.0, 4.0]]
+    assert labels == ["C:maj", "A:min7"]
+    assert gt["piano_b.wav"][1] == labels  # same category lab
+    assert sorted(w.name for w in idmt_wavs(root)) == ["piano_a.wav", "piano_b.wav"]
+
+
+def test_render_probe_markdown() -> None:
+    from music_workbench.bench.report import render_probe_markdown
+
+    agg = {
+        "madmom": {
+            "csr_mean": {"csr_exact": 0.5, "csr_majmin": 0.8, "csr_mirex": 0.7},
+            "per_quality_exact": {"maj": 0.9, "min7": 0.3},
+            "unique_labels_est": 65,
+            "n_wavs": 4,
+        }
+    }
+    md = render_probe_markdown(agg)
+    assert "| backend |" in md and "madmom" in md and "0.50" in md
 
 
 @pytest.mark.slow
@@ -290,7 +326,7 @@ def test_urmp_tracks_and_track_notes(tmp_path: Path) -> None:
 
 
 def test_app_separator_check_synthetic(tmp_path: Path) -> None:
-    """C2c mini-check: 6-stem 'other' stem vs oracle stems, SDR per instrument."""
+    """Mini-check: 6-stem 'other' stem vs oracle stems, SDR per instrument."""
     import soundfile as sf
 
     from music_workbench.bench.cache import BenchCache
@@ -299,7 +335,7 @@ def test_app_separator_check_synthetic(tmp_path: Path) -> None:
 
     excerpt, ex_dir = _make_urmp_excerpt(tmp_path)
     cache = BenchCache(root=tmp_path / "bench")
-    # fake the C1-cached separator output: other stem = the violin oracle stem
+    # fake the cached separator output: other stem = the violin oracle stem
     model = get_model(STEM_MODEL_ID)
     other_dir = (
         cache.stems_dir("separation", STEM_MODEL_ID, excerpt.id) / model.model_name / "mixture"

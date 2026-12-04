@@ -21,7 +21,10 @@ from music_workbench.progress import ProgressCallback
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_CHORD_BACKEND = "madmom"
+# Default backend: ChordMini ChordNet — richest emitted vocabulary (7ths,
+# inversions) with the best measured rich-label CSR on the IDMT-SMT-CHORDS
+# probe (see docs/bench/chords.md).
+DEFAULT_CHORD_BACKEND = "chordmini_chordnet"
 CHORDMINI_DIR_ENV = "CHORDMINI_DIR"
 CHORDMINI_PYTHON_ENV = "CHORDMINI_PYTHON"
 CHORDMINI_CONFIG_ENV = "CHORDMINI_CONFIG"

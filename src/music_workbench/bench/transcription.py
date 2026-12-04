@@ -1,10 +1,10 @@
-"""Transcription bench task (mission C2): model x input x conditioning matrix.
+"""Transcription bench task: model x input x conditioning matrix.
 
-Matrix over the SAME manifest as C1 (12 MoisesDB + 10 MAESTRO, 60 s excerpts):
+Matrix over the eval manifest (12 URMP + 10 MAESTRO, 60 s excerpts):
 
     input        = mix | stem   (stem = the BS-RoFormer 6-stem output of the
                                 excerpt's reference instrument, read from the
-                                C1 cache — never re-separated here)
+                                separation cache — never re-separated here)
     conditioning = off | on     (on = STEM_TO_MT3_GROUPS for a stem input;
                                 on MAESTRO mix, on = the GT keyboard groups)
     model        = basic-pitch-onnx | muscriptor-medium
@@ -14,7 +14,7 @@ Each (model, input, conditioning, excerpt) cell is cached under
 "<input>-<conditioning>" (cache.py), so a rerun resumes.
 
 GT: MAESTRO MIDI only (bench/gt.py). MoisesDB v0.1 ships no MIDI, so MoisesDB
-cells are N/A-GT and skipped (documented ECART in docs/bench/transcription.md).
+cells are N/A-GT and skipped (see docs/bench/transcription.md).
 Scoring: mir_eval.transcription, MuScriptor protocol (metrics.transcription_f1);
 Basic Pitch has no instrument identity -> multi-F1 is N/A for it.
 """
@@ -39,9 +39,10 @@ from music_workbench.bench.separation import excerpt_dir
 from music_workbench.progress import print_progress
 from music_workbench.transcription.mapping import STEM_TO_MT3_GROUPS
 
-# The 6-stem BS-RoFormer is the C1 winner and the app default: its stems are
-# the "stem" input of this matrix. On the C1 manifest they are reused from the
-# C1 cache; on URMP they are produced ONCE per excerpt (cached) — never
+# The 6-stem BS-RoFormer is the app-default separator: its stems are
+# the "stem" input of this matrix. On the separation-manifest excerpts they
+# are reused from the separation cache; on URMP they are produced ONCE per
+# excerpt (cached) — never
 # re-separated per cell.
 STEM_MODEL_ID = "bs_roformer_6stem"
 
@@ -70,7 +71,7 @@ def cached_stem_wav(
     model_id: str = STEM_MODEL_ID,
     eval_root: Path = EVAL_DATA_DIR,
 ) -> Path:
-    """Path of one C1-cached stem wav for this excerpt (never re-separates)."""
+    """Path of one cached stem wav for this excerpt (never re-separates)."""
     model = get_model(model_id)
     path = (
         cache.stems_dir("separation", model_id, excerpt.id)
@@ -86,9 +87,9 @@ def cached_stem_wav(
 
 
 def ensure_stems(excerpt: Excerpt, cache: BenchCache, eval_root: Path = EVAL_DATA_DIR) -> None:
-    """Produce the C1-model stems for one excerpt if not already cached.
+    """Produce the app-default-model stems for one excerpt if not already cached.
 
-    On the C1 manifest excerpts the stems come from the C1 cache (nothing to
+    On the separation-manifest excerpts the stems come from the cache (nothing to
     do); on URMP excerpts they are separated ONCE here and cached, so the
     {mix, stem} cells never re-separate.
     """
@@ -135,7 +136,7 @@ def cell_audio_and_conditioning(
     """(audio path, conditioning groups or None) for one cell.
 
     URMP stem input = the ORACLE stem of track ``track_n`` (the real isolated
-    recording, windowed like the mix — mission C2c), not a separator output.
+    recording, windowed like the mix), not a separator output.
     Conditioning on = the MT3 group of that instrument (the inferred mapping).
     """
     if input_kind == "mix":
@@ -225,7 +226,7 @@ def app_separator_check(
     eval_root: Path = EVAL_DATA_DIR,
     model_id: str = STEM_MODEL_ID,
 ) -> dict[str, Any]:
-    """Quantified limitation (mission C2c, mini-check on a few URMP excerpts):
+    """Quantified limitation (mini-check on a few URMP excerpts):
     SDR of the app separator's "other" stem vs each URMP oracle stem.
 
     This is NOT a matrix column: it measures how far the current 6-stem
@@ -262,7 +263,7 @@ def run_transcription_bench(
     """Run the full matrix with resume; returns {(model, variant): aggregate}.
 
     URMP stem cells are per (excerpt, track): variant "stem-<n>-<cond>" carries
-    the oracle stem of track n. MAESTRO stem cells use the C1-cached piano stem
+    the oracle stem of track n. MAESTRO stem cells use the cached piano stem
     (variant "stem-<cond>").
     """
     cache = cache or BenchCache()

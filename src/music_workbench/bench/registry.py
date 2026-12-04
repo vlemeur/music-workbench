@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from music_workbench.bench.manifest import C2_MANIFEST, DEFAULT_MANIFEST, Manifest
+from music_workbench.bench.manifest import DEFAULT_MANIFEST, TRANSCRIPTION_MANIFEST, Manifest
 from music_workbench.bench.stem_mapping import MEGA53_STEMS
 
 # Run results + separated stems live in the git-ignored local workspace
@@ -45,7 +45,7 @@ class TaskSpec:
     metric: str  # "sdr_museval" (cross-checked with mir_eval, see metrics.py)
 
 
-# --- Separation models (mission C1: 3 app candidates) -----------------------
+# --- Separation models (app candidates) ----------------------------------------
 # Stems are the model's own output names; the mapping to the MoisesDB
 # reference taxonomy lives in stem_mapping.py (that is where wrong numbers
 # would hide — keep it explicit and justified there, not here).
@@ -111,7 +111,7 @@ MODELS: dict[str, ModelSpec] = {
     ),
 }
 
-# --- Transcription models (mission C2): the two app backends, fixed set -----
+# --- Transcription models: the two app backends -------------------------------
 # "conditions" (mix/stem x conditioning off/on) are cell variants, not models.
 MODELS.update(
     {
@@ -134,7 +134,7 @@ MODELS.update(
     }
 )
 
-# --- Chord models (mission C2) ----------------------------------------------
+# --- Chord models ------------------------------------------------------------
 MODELS.update(
     {
         "chordmini_btc": ModelSpec(
@@ -153,6 +153,16 @@ MODELS.update(
             stems=(),
             notes="Madmom DeepChroma baseline.",
         ),
+        # ChordNet variant: the richest-output model, kept alongside BTC.
+        # ChordMini ChordNet backend, to compare against BTC on the rich-GT probe.
+        "chordmini_chordnet": ModelSpec(
+            model_id="chordmini_chordnet",
+            task="chords",
+            backend="chords",
+            model_name="chordmini_chordnet",
+            stems=(),
+            notes="ChordMini ChordNet backend (same checkout in .cache/chordmini).",
+        ),
     }
 )
 
@@ -165,13 +175,13 @@ TASKS: dict[str, TaskSpec] = {
     ),
     "transcription": TaskSpec(
         task_id="transcription",
-        manifest_path=C2_MANIFEST,  # URMP body + MAESTRO control (mission C2b)
+        manifest_path=TRANSCRIPTION_MANIFEST,  # URMP body + MAESTRO control
         doc_path=Path("docs") / "bench" / "transcription.md",
         metric="mir_eval.transcription (MuScriptor protocol)",
     ),
     "chords": TaskSpec(
         task_id="chords",
-        manifest_path=C2_MANIFEST,
+        manifest_path=TRANSCRIPTION_MANIFEST,
         doc_path=Path("docs") / "bench" / "chords.md",
         metric="CSR via mir_eval.chord (Exact/MajMin/Mirex)",
     ),

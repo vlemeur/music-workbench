@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "task": "transcription+chords (mission C2b)",
+  "task": "transcription",
   "excerpt_seconds": 60.0,
   "selection": {
     "seed": 20260204,

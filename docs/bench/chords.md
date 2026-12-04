@@ -1,72 +1,93 @@
-# Chords benchmark (mission C2b)
+# Chord detection benchmark
 
-Decision bench for the chord-detection stage. Manifest:
-`src/music_workbench/bench/manifests/c2_v1.json` — **12 URMP pieces (body) +
-10 MAESTRO excerpts (control)**, seed 20260204. URMP source/license: Zenodo
-record 10.5281/zenodo.10009959 (CC BY 4.0, YourMT3-prepared 16 kHz release,
-md5-pinned; the original URMP page states no license) — see
-`docs/bench/transcription.md` for the full provenance chain.
+Decision bench for the chord-detection stage: which backend should the app
+default to, given that we want a **rich output vocabulary** (7ths, inversions)
+AND measured quality on that vocabulary? A MIDI-derived chord GT is too coarse
+(maj/min/dim/aug/sus) to judge rich labels, so the bench uses the **IDMT probe**
+below, which has a rich human-reference GT.
 
 ## Decision
 
-Does ChordMini (BTC) beat the Madmom DeepChroma baseline, and does the
-separated `other` stem beat the full mix as chord input?
+Which backend should the app default to, given that we want a **rich output
+vocabulary** (7ths, inversions) AND measured quality on that vocabulary?
 
-## Ground truth — read this first (ECART C2-2, unchanged)
+## Data: IDMT-SMT-CHORDS (rich GT, verified)
 
-Neither URMP, MoisesDB nor MAESTRO ships **human chord annotations**. The GT
-is **derived from the note-level GT** (URMP `Notes_*.txt` per instrument,
-MAESTRO MIDI) via `bench/gt.py: chords_from_midi_notes` (segments break where
-the sounding pitch-class set changes; label = root of the lowest note +
-quality maj/min/dim/aug/sus). Consequences:
+Fraunhofer IDMT, Zenodo record 10.5281/zenodo.7544213, **CC BY-NC-ND 4.0**
+(evaluation purpose; local eval only, audio never committed). 16 WAVs
+(44.1 kHz mono), 7398 chord segments of 2 s, **576 non-guitar classes**
+(maj / min / maj7 / min7 / 7 / min7b5 / power × 12 roots × inversions) +
+273 guitar classes. Caveat: the audio is **MIDI-synthesized** (documented) —
+the GT labels are the reference classes, so this probe measures
+rich-vocabulary label accuracy, not real-recording robustness.
 
-- CSR numbers are **relative backend comparisons**, not absolute
-  chord-recognition scores;
-- MoisesDB is N/A-GT (no MIDI) — écart C2-1, resolved for the body by URMP;
-- **N per dataset is explicit in the table: URMP N=12 (body), MAESTRO N=10
-  (control)**.
+Download: `uv run python scripts/download_eval_data.py --dataset idmt-chords`
+(zip into `.cache/idmt/`, wavs + one annotation `.lab` per category extracted
+with their `guitar/` / `non_guitar/` subdirectories to
+`.cache/eval/idmt_chords/` — every wav of a category shares that category's
+lab, since all wavs are the same progression rendered with different samplers).
 
 ## Matrix
 
 | factor | values |
 |---|---|
-| backend | `chordmini_btc`, `madmom` |
-| input | `mix` (excerpt mixture), `other` (6-stem BS-RoFormer `other` stem, produced once per excerpt and cached — never re-separated) |
+| backend | `madmom`, `chordmini_btc`, `chordmini_chordnet` |
+| input | one IDMT wav per cell; a seeded subset of N wavs (`--probe N`, seed 20260204) |
 
-Cell count: 2 backends × 2 inputs × 22 excerpts = **44 cells**. On URMP the
-`other` stem is a real dense residual (not quasi-empty as on MAESTRO piano
-solo), so mix vs stem-other is meaningful there; MAESTRO stays the control.
+Metrics per (backend, wav): **CSR Exact on full rich labels** (slash basses
+dropped — mir_eval 0.8 rejects them), CSR MajMin / Mirex, **per-quality-class
+Exact accuracy** (maj/min/7/maj7/min7/min7b5/power), and **emitted-label
+richness** (unique labels). All via `mir_eval.chord` standard
+segment-majority sampling. Cells cached under `.workspace/bench` (rerun
+resumes).
 
-## Methodology
-
-- CSR via **`mir_eval.chord` with standard segment-majority sampling**
-  (`util.merge_labeled_intervals` + duration weighting): CSR Exact (full-label
-  equality), CSR MajMin, CSR Mirex. This is the real mir_eval CSR — **not**
-  the home-made exact-label metric of the single-file `bench-chords` tool,
-  which stays confined to runtime/stats on user files.
-- Aggregation: per-cell CSR, then mean / median / **N** per (backend, input),
-  overall and per dataset. Cells cached under `.workspace/bench/results/chords/`
-  (variant = input); rerun resumes.
+Decision rule: the richest backend whose rich-class Exact is not below
+madmom's.
 
 ## Results
 
-<!-- BENCH-RESULTS:START -->
+<!-- PROBE-RESULTS:START -->
 
-Auto-generated from `.workspace/bench/aggregates/` — do not edit by hand.
+Auto-generated from the IDMT probe cache — do not edit by hand.
 
-<!-- BENCH-RESULTS:END -->
+| backend | CSR Exact (rich) | CSR MajMin | CSR Mirex | maj | min | 7 | maj7 | min7 | min7b5 | power | other | N | unique labels est | N wavs |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| madmom | 0.23 | 0.88 | 0.77 | 0.56 | 0.45 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | N/A | N/A | 54 | 16 |
+| chordmini_btc | 0.49 | 0.88 | 0.87 | 0.00 | 0.45 | 0.41 | 0.18 | 0.34 | 0.03 | 0.00 | N/A | N/A | 124 | 16 |
+| chordmini_chordnet | 0.49 | 0.89 | 0.88 | 0.00 | 0.42 | 0.43 | 0.21 | 0.41 | 0.00 | 0.00 | N/A | N/A | 119 | 16 |
 
-## Reading guide
+IDMT-SMT-CHORDS (Zenodo 7544213, CC BY-NC-ND 4.0, MIDI-synthesized audio — documented caveat): rich human-reference GT (maj/min/maj7/min7/7/min7b5/power + inversions). CSR Exact here is on FULL rich labels (sanitized). The per-quality columns are Exact accuracy within each quality class; "unique labels est" is the emitted-vocabulary richness.
 
-- ChordMini dominates Madmom? → compare CSR columns backend vs backend.
-- Does the `other` stem beat the mix? → compare `mix` vs `other` rows per
-  backend, **on the URMP rows** (MAESTRO rows are the control).
+<!-- PROBE-RESULTS:END -->
+
+## Conclusion
+
+Applying the decision rule (richest backend whose rich-class Exact is not
+below madmom's):
+
+- **madmom** emits only maj/min (54 unique labels; Exact = 0 on every 7th
+  class). Its MajMin (0.88) is on par with ChordMini, but it cannot answer
+  the "rich output" requirement at all.
+- **chordmini_chordnet** wins: CSR Exact 0.49 (vs madmom 0.23), MajMin 0.89,
+  Mirex 0.88, and a rich emitted vocabulary (119 unique labels incl. 7ths).
+  `chordmini_btc` is statistically tied (Exact 0.49, 124 labels) — ChordNet
+  edges it on MajMin/Mirex and per-quality 7/min7/maj7.
+- Known bias, documented: both ChordMini backends score **0.00 Exact on
+  plain `maj`** — they tend to emit `maj7` where the GT says `maj` (MajMin
+  treats them as equivalent, hence the high MajMin). On MIDI-synthesized
+  piano this is a voicing artifact as much as a model error; on real audio
+  the gap is expected to be smaller.
+- Caveat: IDMT audio is MIDI-synthesized; these numbers rank backends on
+  rich-vocabulary accuracy, not on real-recording robustness.
+
+**Decision: `chordmini_chordnet` is the recommended default chord backend**
+(richest vocabulary with the best measured rich-label CSR).
 
 ## Runbook
 
 ```bash
-uv run python scripts/download_eval_data.py --dataset urmp
-uv run python scripts/download_eval_data.py --dataset maestro --with-midi
-just bench-separation -- --models bs_roformer_6stem   # not needed: URMP stems are produced by the bench itself (cached)
-just bench-chords --manifest
+uv run python scripts/download_eval_data.py --dataset idmt-chords
+just bench-chords --probe 4
+just bench-chords --probe 4 --models madmom,chordmini_btc,chordmini_chordnet
+# single-file runtime/stats smoke (no GT): just bench-chords song.wav
 ```

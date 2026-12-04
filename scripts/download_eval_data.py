@@ -13,9 +13,9 @@ HEAVY DOWNLOAD — run it yourself (never from an agent session, see AGENTS.md):
     # maestro-v3.0.0-midi.zip (~58 MB, range requests):
     uv run python scripts/download_eval_data.py --dataset maestro --with-midi
 
-    # URMP (mission C2b, transcription/chords GT): full download of the
+    # URMP (transcription GT): full download of the
     # YourMT3-prepared 16 kHz release (Zenodo record 10009959, CC BY 4.0,
-    # md5-pinned) into .cache/urmp/, then extraction of the c2_v1 manifest
+    # md5-pinned) into .cache/urmp/, then extraction of the transcription manifest
     # pieces only:
     uv run python scripts/download_eval_data.py --dataset urmp
 
@@ -59,7 +59,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from music_workbench import logger  # noqa: E402
-from music_workbench.bench.manifest import C2_MANIFEST, Excerpt, load_manifest  # noqa: E402
+from music_workbench.bench.manifest import (  # noqa: E402
+    TRANSCRIPTION_MANIFEST,
+    Excerpt,
+    load_manifest,
+)
 from music_workbench.bench.registry import EVAL_DATA_DIR  # noqa: E402
 
 MOISESDB_DEFAULT_ROOT = Path(".cache") / "moisesdb"
@@ -81,6 +85,19 @@ URMP_LICENSE = (
     "use only; audio never committed."
 )
 URMP_DEFAULT_ROOT = Path(".cache") / "urmp"
+
+# IDMT-SMT-CHORDS (Fraunhofer, Zenodo 7544213): 16 MIDI-synthesized WAVs,
+# 7398 2-s chord segments, 576 non-guitar classes (maj/min/maj7/min7/7/min7b5/
+# power x 12 roots x inversions) — RICH human-reference GT for the chord
+# probe. License: CC BY-NC-ND 4.0 (evaluation purpose; local eval only, audio
+# never committed). Caveat: audio is synthesized from MIDI (documented).
+IDMT_CHORDS_ZENODO_URL = "https://zenodo.org/records/7544213/files/IDMT-SMT-CHORDS.zip?download=1"
+IDMT_CHORDS_RECORD = "https://zenodo.org/records/7544213"
+IDMT_CHORDS_LICENSE = (
+    "CC BY-NC-ND 4.0 (Fraunhofer IDMT, evaluation purpose; local eval only, "
+    "audio never committed). Audio is MIDI-synthesized — documented caveat."
+)
+IDMT_DEFAULT_ROOT = Path(".cache") / "idmt"
 MAESTRO_ZIP_URL = (
     "https://storage.googleapis.com/magentadata/datasets/maestro/v3.0.0/maestro-v3.0.0.zip"
 )
@@ -340,7 +357,7 @@ def ensure_maestro_midi(excerpt: Excerpt, eval_dir: Path, midi_zip_url: str) -> 
 
 
 # ---------------------------------------------------------------------------
-# URMP (mission C2b)
+# URMP
 # ---------------------------------------------------------------------------
 
 
@@ -512,9 +529,70 @@ def ensure_urmp_excerpt(excerpt: Excerpt, archive: Path, eval_dir: Path, seconds
     return out_dir
 
 
+def _ensure_idmt_chords(root: Path, url: str) -> Path:
+    """Full download of the IDMT-SMT-CHORDS zip (idempotent)."""
+    import urllib.request
+
+    dest = root / "IDMT-SMT-CHORDS.zip"
+    if dest.exists():
+        logger.info("IDMT archive already present: %s", dest)
+        return dest
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    logger.info("downloading IDMT-SMT-CHORDS (CC BY-NC-ND 4.0, %s) -> %s", url, dest)
+    urllib.request.urlretrieve(url, dest)  # noqa: S310 — fixed public URL only
+    return dest
+
+
+def ensure_idmt_chords(archive: Path, eval_dir: Path) -> Path:
+    """Extract the IDMT wavs + annotation .lab files into .cache/eval/idmt_chords/.
+
+    Layout of the official zip: ``IDMT-SMT-CHORDS/{guitar,non_guitar}/*.wav``
+    plus one annotation lab per category (``*_annotation.lab``, tab-separated
+    ``start\\tend\\tlabel``). The category subdirectory is preserved: every wav
+    of a category shares that category's lab (each non_guitar wav is 1152 s =
+    the 576 x 2 s segments of ``non_guitar_annotation.lab``).
+    """
+    import shutil
+    import zipfile
+
+    out_dir = eval_dir / "idmt_chords"
+    if out_dir.exists():
+        # legacy flat layout (CSV-era extractor) -> start over with the structure
+        if list(out_dir.glob("*.wav")) and not any(p.is_dir() for p in out_dir.iterdir()):
+            shutil.rmtree(out_dir)
+        elif list(out_dir.rglob("*.wav")) and list(out_dir.rglob("*.lab")):
+            logger.info("idmt chords already present: %s", out_dir)
+            return out_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(archive) as zf:
+        for member in zf.namelist():
+            if member.endswith("/"):
+                continue
+            rel = Path(member)
+            if rel.parts and rel.parts[0] == "IDMT-SMT-CHORDS":
+                rel = Path(*rel.parts[1:])
+            if rel.suffix.lower() not in (".wav", ".lab"):
+                continue
+            dest = out_dir / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(zf.read(member))
+    n_wav, n_lab = len(list(out_dir.rglob("*.wav"))), len(list(out_dir.rglob("*.lab")))
+    if not n_wav or not n_lab:
+        raise RuntimeError(
+            f"extraction incomplete under {out_dir}: {n_wav} wav, {n_lab} lab "
+            f"— inspect {archive.name} layout"
+        )
+    logger.info("idmt chords extracted: %d wav, %d lab -> %s", n_wav, n_lab, out_dir)
+    return out_dir
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--dataset", choices=("moisesdb", "maestro", "urmp", "all"), default="all")
+    parser.add_argument(
+        "--dataset",
+        choices=("moisesdb", "maestro", "urmp", "idmt-chords", "all"),
+        default="all",
+    )
     parser.add_argument(
         "--with-midi",
         action="store_true",
@@ -537,6 +615,8 @@ def main() -> None:
     parser.add_argument("--maestro-midi-zip-url", default=MAESTRO_MIDI_ZIP_URL)
     parser.add_argument("--urmp-url", default=URMP_ZENODO_URL)
     parser.add_argument("--urmp-root", type=Path, default=URMP_DEFAULT_ROOT)
+    parser.add_argument("--idmt-url", default=IDMT_CHORDS_ZENODO_URL)
+    parser.add_argument("--idmt-root", type=Path, default=IDMT_DEFAULT_ROOT)
     parser.add_argument("--eval-dir", type=Path, default=EVAL_DATA_DIR)
     parser.add_argument("--seconds", type=float, default=60.0, help="excerpt length (default 60 s)")
     args = parser.parse_args()
@@ -584,8 +664,12 @@ def main() -> None:
             for excerpt in manifest.by_dataset("maestro"):
                 ensure_maestro_midi(excerpt, args.eval_dir, args.maestro_midi_zip_url)
 
+    if args.dataset in ("idmt-chords", "all"):
+        archive = _ensure_idmt_chords(args.idmt_root, args.idmt_url)
+        ensure_idmt_chords(archive, args.eval_dir)
+
     if args.dataset in ("urmp", "all"):
-        manifest = load_manifest(C2_MANIFEST)
+        manifest = load_manifest(TRANSCRIPTION_MANIFEST)
         archive = _ensure_urmp_archive(args.urmp_root, args.urmp_url)
         for excerpt in manifest.by_dataset("urmp"):
             ensure_urmp_excerpt(excerpt, archive, args.eval_dir, args.seconds)

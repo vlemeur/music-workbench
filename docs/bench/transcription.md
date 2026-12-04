@@ -1,7 +1,7 @@
-# Transcription benchmark (mission C2b)
+# Transcription benchmark
 
 Decision bench for the audio-to-MIDI stage. Manifest:
-`src/music_workbench/bench/manifests/c2_v1.json` — **12 URMP pieces (body) +
+`src/music_workbench/bench/manifests/transcription_v1.json` — **12 URMP pieces (body) +
 10 MAESTRO excerpts (control)**, 60 s excerpts (URMP pieces shorter than 60 s
 are used whole), seed 20260204.
 
@@ -14,8 +14,8 @@ are used whole), seed 20260204.
   mixes, GT per instrument, stems from a real separation.
 - **MAESTRO is the control** (piano solo, official MIDI GT): `mix` ≈ `stem`
   is expected there; a significant gap is a pipeline bug, not a model effect.
-- **MoisesDB is N/A-GT** (v0.1 ships no MIDI) — écart C2-1, resolved for the
-  body by URMP; MoisesDB cells are not run.
+- **MoisesDB is N/A-GT** (v0.1 ships no MIDI), so MoisesDB cells are not run;
+  URMP plays the body role.
 
 ## Dataset source and license
 
@@ -30,7 +30,7 @@ trios / 3 quartets / 3 quintets from the 44-piece pool, seeded shuffle
 
 ## Matrix
 
-Fixed conditions (any addition is an ECART reported before the run):
+Fixed conditions:
 
 | factor | values |
 |---|---|
@@ -38,12 +38,12 @@ Fixed conditions (any addition is an ECART reported before the run):
 | input | `mix` (excerpt mixture), `stem` (the excerpt's reference-stem output of the 6-stem BS-RoFormer) |
 | conditioning | `off`, `on` |
 
-- **stem input on URMP = the ORACLE stem** (mission C2c): the real isolated
+- **stem input on URMP = the ORACLE stem**: the real isolated
   recording of each instrument track (`AuSep_n_instr_*.wav`, cut with the
   SAME window as the mix — time-aligned by construction). One stem cell per
   (excerpt, track), GT = that track's notes only. mix-vs-oracle-stem is the
   **ceiling** of the hypothesis "separation helps transcription".
-- **stem input on MAESTRO** = the C1-cached separated `piano` stem (piano
+- **stem input on MAESTRO** = the cached separated `piano` stem (piano
   solo has no isolated recording), GT = keyboard groups.
 - **conditioning on** = the MT3 group of the track's instrument on a URMP
   stem input (the inferred mapping); on the URMP mix, `on` = the union of the
@@ -158,7 +158,7 @@ just bench-transcription
 just bench-transcription -- --models muscriptor-medium
 ```
 
-Estimated cost (M4, C2c matrix): 296 cells total, half of them MuScriptor
+Estimated cost: 296 cells total, half of them MuScriptor
 medium (148 cells) — at ~30–90 s per 60 s excerpt on MPS that is **~1.5–4 h**
 for MuScriptor medium; Basic Pitch ONNX (148 cells) ≈ RTF 0.05–0.2, minutes.
 Plus the app-separator mini-check: 3 one-off 6-stem separations of URMP mixes

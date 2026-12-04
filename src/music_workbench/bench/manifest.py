@@ -19,9 +19,9 @@ from typing import Any
 
 MANIFESTS_DIR = Path(__file__).resolve().parent / "manifests"
 DEFAULT_MANIFEST = MANIFESTS_DIR / "separation_v1.json"
-# Mission C2b: transcription + chords run on URMP (body, MIDI GT per
-# instrument) + MAESTRO (control); separation keeps the C1 manifest.
-C2_MANIFEST = MANIFESTS_DIR / "c2_v1.json"
+# Transcription bench runs on URMP (body, MIDI GT per instrument) + MAESTRO
+# (control); separation keeps its own manifest.
+TRANSCRIPTION_MANIFEST = MANIFESTS_DIR / "transcription_v1.json"
 
 DATASETS = ("moisesdb", "maestro", "urmp")
 
