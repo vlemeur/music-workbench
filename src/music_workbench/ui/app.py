@@ -11,7 +11,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 import plotly.graph_objects as go
 import streamlit as st
@@ -60,6 +60,9 @@ from music_workbench.separation.bs_roformer_backend import missing_prerequisites
 from music_workbench.separation.workspace import list_stems_wav, read_stems, run_split, zip_stems
 from music_workbench.ui.theme import inject_ui_tweaks, render_theme_toggle
 
+if TYPE_CHECKING:
+    from music_workbench.transcription.models import TranscriptionResult
+
 APP_TITLE: str = "🎵 Music Workbench"
 
 WORK_DIR: Path = Path(".workspace")
@@ -102,6 +105,7 @@ SESSION_KEY_SEP_BACKEND: str = "sep_backend"
 SESSION_KEY_ACTIVE_WORKSPACE: str = "active_workspace"
 SESSION_KEY_CHORD_BACKEND: str = "chord_backend"
 SESSION_KEY_CHORD_SINGLE_HAND: str = "chord_single_hand"
+SESSION_KEY_ANALYSIS_STEM: str = "analysis_stem"
 SESSION_KEY_TRANSCRIPTION_BACKEND: str = "transcription_backend"
 SESSION_KEY_MUSCRIPTOR_MODEL: str = "muscriptor_model"
 SESSION_KEY_TRANSCRIPTION_RESULT: str = "transcription_result"
@@ -834,6 +838,87 @@ def _build_chords_waveform_figure(times_s, mono, segments, config: ChordsPlotCon
     return fig
 
 
+@st.cache_data(show_spinner=False)
+def _load_stem_waveform(wav_path: str, mtime_ns: int) -> tuple:
+    """Cached waveform load (keyed by path + mtime) for the stems preview grid."""
+    from music_workbench.chords.inspection import load_waveform_for_plot
+
+    times_s, mono, _duration_s = load_waveform_for_plot(Path(wav_path))
+    return times_s, mono
+
+
+def _render_stem_waveform_preview(wav_path: Path, key: str) -> None:
+    """Render a compact amplitude waveform for one stem."""
+    try:
+        times_s, mono = _load_stem_waveform(str(wav_path), wav_path.stat().st_mtime_ns)
+    except (OSError, RuntimeError, ValueError):
+        return  # unreadable stem: the audio player below still works
+    fig = go.Figure(
+        go.Scattergl(x=times_s, y=mono, mode="lines", hoverinfo="skip", showlegend=False)
+    )
+    fig.update_layout(
+        height=110,
+        margin={"l": 0, "r": 0, "t": 0, "b": 0},
+        xaxis={"visible": False},
+        yaxis={"visible": False},
+    )
+    st.plotly_chart(fig, width="stretch", key=key)
+
+
+def _render_stems_block(
+    stems_dir: Path, stems_paths: dict[str, Path], track_name: str, model: str
+) -> None:
+    """
+    Render the stems of one split: downloads in an expander, then a 2-column
+    grid with a waveform preview and an audio player per stem.
+
+    Parameters
+    ----------
+    stems_dir : Path
+        Directory containing the stem wav files.
+    stems_paths : dict of str to Path
+        Existing stems, mapping stem name to wav path.
+    track_name : str
+        Track name used in download file names.
+    model : str
+        Separation model id used in the ZIP file name.
+
+    Returns
+    -------
+    None
+    """
+    stems = list(stems_paths.keys())
+    stems_bytes = read_stems(stems_dir=stems_dir, stems=stems)
+    zip_bytes = zip_stems(stems_dir=stems_dir, stems=stems)
+
+    with st.expander("⬇️ Downloads", expanded=False):
+        st.download_button(
+            "⬇️ Download all (ZIP)",
+            data=zip_bytes,
+            file_name=f"{track_name}_stems_{model}.zip",
+            mime="application/zip",
+        )
+        cols = st.columns(min(3, len(stems)))
+        for idx, stem in enumerate(stems):
+            with cols[idx % len(cols)]:
+                st.download_button(
+                    f"⬇️ {stem}.wav",
+                    data=stems_bytes[stem],
+                    file_name=f"{track_name}_{stem}.wav",
+                    mime="audio/wav",
+                    key=f"dl_{track_name}_{stem}",
+                )
+
+    st.subheader("Stems preview")
+    for row_start in range(0, len(stems), 2):
+        cols = st.columns(2)
+        for col, stem in zip(cols, stems[row_start : row_start + 2], strict=False):
+            with col:
+                st.markdown(f"**{stem}**")
+                _render_stem_waveform_preview(stems_paths[stem], key=f"wave_{track_name}_{stem}")
+                st.audio(stems_bytes[stem], format="audio/wav")
+
+
 def _render_split_tab(model: str, backend: str = "demucs") -> None:
     """
     Render the stem separation tab.
@@ -853,40 +938,18 @@ def _render_split_tab(model: str, backend: str = "demucs") -> None:
     num_stems = len(stems)
     st.caption(f"Upload a track and get {num_stems} stems: {', '.join(stems)}.")
 
-    stored_stems_dir = _get_stems_dir()
+    stored_stems_dir = _get_existing_stems_dir()
     if stored_stems_dir is not None:
         stored_stems = list_stems_wav(stems_dir=stored_stems_dir, stems=stems)
         if stored_stems:
             st.subheader("Latest split")
             st.write("**Output folder:**", str(stored_stems_dir))
-
-            stems_bytes = read_stems(stems_dir=stored_stems_dir, stems=list(stored_stems.keys()))
-            zip_bytes = zip_stems(stems_dir=stored_stems_dir, stems=list(stored_stems.keys()))
-            track_name = stored_stems_dir.name
-
-            st.download_button(
-                "⬇️ Download all (ZIP)",
-                data=zip_bytes,
-                file_name=f"{track_name}_stems_{model}.zip",
-                mime="application/zip",
+            _render_stems_block(
+                stems_dir=stored_stems_dir,
+                stems_paths=stored_stems,
+                track_name=stored_stems_dir.name,
+                model=model,
             )
-
-            num_cols = min(4, len(stored_stems))
-            cols = st.columns(num_cols)
-            for idx, stem in enumerate(stored_stems.keys()):
-                with cols[idx % num_cols]:
-                    st.download_button(
-                        f"⬇️ {stem}.wav",
-                        data=stems_bytes[stem],
-                        file_name=f"{track_name}_{stem}.wav",
-                        mime="audio/wav",
-                        key=f"stored_{track_name}_{stem}",
-                    )
-
-            for stem in stored_stems.keys():
-                st.markdown(f"**{stem}**")
-                st.audio(stems_bytes[stem], format="audio/wav")
-
             st.markdown("---")
 
     uploaded = st.file_uploader(
@@ -946,119 +1009,41 @@ def _render_split_tab(model: str, backend: str = "demucs") -> None:
         st.success("✅ Split complete!")
         st.write("**Output folder:**", str(stems_dir))
 
-        # Store stems_dir for the Chord detection tab.
+        # Store stems_dir for the Analysis tab.
         st.session_state[SESSION_KEY_STEMS_DIR] = str(stems_dir)
 
-        stems_bytes = read_stems(stems_dir=stems_dir, stems=stems)
-        zip_bytes = zip_stems(stems_dir=stems_dir, stems=stems)
-
-        st.subheader("Download")
-        st.download_button(
-            "⬇️ Download all (ZIP)",
-            data=zip_bytes,
-            file_name=f"{track_name}_stems_{model}.zip",
-            mime="application/zip",
-        )
-
-        # Create columns based on number of stems
-        num_cols = min(4, num_stems)
-        cols = st.columns(num_cols)
-        for idx, stem in enumerate(stems):
-            with cols[idx % num_cols]:
-                st.download_button(
-                    f"⬇️ {stem}.wav",
-                    data=stems_bytes[stem],
-                    file_name=f"{track_name}_{stem}.wav",
-                    mime="audio/wav",
-                )
-
-        st.subheader("Preview")
-        for stem in stems:
-            st.markdown(f"**{stem}**")
-            st.audio(stems_bytes[stem], format="audio/wav")
+        stems_paths = list_stems_wav(stems_dir=stems_dir, stems=stems)
+        if stems_paths:
+            _render_stems_block(
+                stems_dir=stems_dir,
+                stems_paths=stems_paths,
+                track_name=track_name,
+                model=model,
+            )
 
 
-def _get_stems_dir() -> Path | None:
+def _get_existing_stems_dir() -> Path | None:
     """
-    Get the stems directory stored in the session state.
+    Return the stems directory stored in session state if it still exists.
 
     Returns
     -------
     Path or None
-        Stems directory if available and existing, otherwise None.
+        Stems directory if available and existing, otherwise None (silent).
     """
     from urllib.parse import unquote
 
     stems_dir_str = st.session_state.get(SESSION_KEY_STEMS_DIR)
     if stems_dir_str is None:
-        st.info("Run a stem separation first, then come back here to detect chords.")
         return None
 
     # Streamlit may encode spaces as %20 in session state, decode them
-    stems_dir_str = unquote(stems_dir_str)
-    stems_dir = Path(stems_dir_str)
-
+    stems_dir = Path(unquote(str(stems_dir_str)))
     if not stems_dir.exists():
-        st.warning("Stored stems folder does not exist anymore. Please run a split again.")
         st.session_state[SESSION_KEY_STEMS_DIR] = None
         return None
 
     return stems_dir
-
-
-def _get_stems_paths(stems_dir: Path, model: str) -> dict[str, Path] | None:
-    """
-    Collect existing stem wav paths for chord prediction.
-
-    Parameters
-    ----------
-    stems_dir : Path
-        Directory containing stem wav files.
-    model : str
-        The Demucs model used for separation.
-
-    Returns
-    -------
-    dict of str to Path or None
-        Mapping {stem_name: wav_path}, or None if no stems are found.
-    """
-    stems = MODEL_STEMS.get(model, ["drums", "bass", "other", "vocals"])
-    stems_paths: dict[str, Path] = list_stems_wav(stems_dir=stems_dir, stems=stems)
-    if not stems_paths:
-        st.warning("No stems were found in the stored stems folder.")
-        return None
-    return stems_paths
-
-
-def _render_chords_controls(stems_paths: dict[str, Path]) -> tuple[str, bool]:
-    """
-    Render stem selection and action button.
-
-    Parameters
-    ----------
-    stems_paths : dict of str to Path
-        Available stems.
-
-    Returns
-    -------
-    selected_stem : str
-        Selected stem name.
-    run_button : bool
-        True if the user clicked the "Predict chords" button.
-    """
-    cols = st.columns([2, 1])
-    with cols[0]:
-        stem_names = list(stems_paths.keys())
-        default_index = stem_names.index("other") if "other" in stem_names else 0
-        selected_stem = st.selectbox(
-            "Stem", stem_names, index=default_index, label_visibility="visible"
-        )
-    with cols[1]:
-        st.write("")
-        st.write("")
-        run_button = st.button("🎹 Predict chords", type="primary", width="stretch")
-
-    return selected_stem, run_button
 
 
 def _maybe_run_chords_prediction(
@@ -1157,12 +1142,7 @@ def _render_chords_plot(output_lab: Path, input_wav: Path) -> tuple[float | None
     float or None
         Audio duration in seconds if the plot was rendered, otherwise None.
     """
-    if not output_lab.exists():
-        st.info("No chords detected yet. Click “Predict chords” to generate chords.lab.")
-        return None, []
-
     try:
-        segments = read_chords_lab(output_lab)
         times_s, mono, duration_s = load_waveform_for_plot(input_wav)
     except FileNotFoundError as exc:
         st.error(f"File not found: {exc}")
@@ -1171,14 +1151,13 @@ def _render_chords_plot(output_lab: Path, input_wav: Path) -> tuple[float | None
         st.error(f"Error loading data: {exc}")
         return None, []
 
-    # Check if any chords were detected
-    if not segments:
+    segments = read_chords_lab(output_lab) if output_lab.exists() else []
+    if output_lab.exists() and not segments:
         st.warning(
             "No chords were detected in this stem. "
             "This can happen if the stem is silent or contains only drums/bass. "
             "Try selecting a different stem (e.g., 'other' for harmonic instruments)."
         )
-        return float(duration_s), segments
 
     config = _get_plot_config(duration_s=float(duration_s))
     visible_segments = _segments_in_time_range(segments, config.start_s, config.end_s)
@@ -1307,47 +1286,112 @@ def _render_chords_results_expander(output_lab: Path) -> None:
         st.code(lab_content, language="text")
 
 
-def _render_chords_tab() -> None:
+def _render_analysis_tab() -> None:
     """
-    Render the chord detection tab.
+    Render the merged Analysis tab.
+
+    One audio source (a stem from the latest split, or an uploaded file) drives
+    the audio inspector, the chords section, the transcription section and the
+    score section.
 
     Returns
     -------
     None
     """
-    stems_dir = _get_stems_dir()
-    if stems_dir is None:
-        return
-
-    # Get the model from session state
-    model = st.session_state.get(SESSION_KEY_SELECTED_MODEL, DEFAULT_SEP_MODEL)
-    stems_paths = _get_stems_paths(stems_dir=stems_dir, model=model)
-    if stems_paths is None:
-        return
-
-    selected_stem, run_button = _render_chords_controls(stems_paths=stems_paths)
-    selected_backend = st.session_state.get(SESSION_KEY_CHORD_BACKEND, "chordmini_chordnet")
-
-    input_wav = stems_paths[selected_stem]
-    output_lab = stems_dir / f"chords_{selected_backend}.lab"
-
-    _maybe_run_chords_prediction(
-        input_wav=input_wav,
-        output_lab=output_lab,
-        backend_id=selected_backend,
-        run_button=run_button,
+    st.caption(
+        "Pick a stem from the latest split (or upload a file), then inspect chords, "
+        "transcribe to MIDI and engrave a score."
     )
+
+    # --- Source: stems from the latest split, else an uploaded file ---
+    stems_dir = _get_existing_stems_dir()
+    stems_paths: dict[str, Path] = {}
+    if stems_dir is not None:
+        model = st.session_state.get(SESSION_KEY_SELECTED_MODEL, DEFAULT_SEP_MODEL)
+        stems_paths = list_stems_wav(
+            stems_dir=stems_dir,
+            stems=MODEL_STEMS.get(model, ["drums", "bass", "other", "vocals"]),
+        )
+
+    stem_name: str | None = None
+    if stems_paths:
+        stem_names = list(stems_paths.keys())
+        default_index = stem_names.index("other") if "other" in stem_names else 0
+        if st.session_state.get(SESSION_KEY_ANALYSIS_STEM) not in stem_names:
+            st.session_state[SESSION_KEY_ANALYSIS_STEM] = stem_names[default_index]
+        stem_name = st.selectbox(
+            "Stem", stem_names, index=default_index, key=SESSION_KEY_ANALYSIS_STEM
+        )
+        input_wav = stems_paths[stem_name]
+    else:
+        st.info("No separation result yet — upload an audio file to analyze it directly.")
+        uploaded = st.file_uploader(
+            "Upload audio",
+            type=[ext.lstrip(".") for ext in SUPPORTED_EXT],
+            key="analysis_upload",
+        )
+        if uploaded is None:
+            return
+        input_wav = save_bytes_to_file(
+            uploaded.getbuffer(), UPLOAD_DIR / safe_filename(uploaded.name)
+        )
+    if stems_dir is None:
+        # No split yet: the uploaded file's folder holds the chords lab.
+        stems_dir = input_wav.parent
+
+    selected_backend = st.session_state.get(SESSION_KEY_CHORD_BACKEND, "chordmini_chordnet")
+    output_lab = stems_dir / f"chords_{selected_backend}.lab"
 
     with st.container(border=True):
         st.subheader("Audio inspector")
-
         audio_duration, segments = _render_chords_plot(output_lab=output_lab, input_wav=input_wav)
-        if audio_duration is None:
-            return
+        if audio_duration is not None:
+            _render_playback_controls(input_wav=input_wav, duration_s=audio_duration)
 
-        _render_playback_controls(input_wav=input_wav, duration_s=audio_duration)
-        _render_detected_chord_chart(segments)
-        _render_chords_results_expander(output_lab=output_lab)
+    _render_chords_section(
+        input_wav=input_wav,
+        output_lab=output_lab,
+        backend_id=selected_backend,
+        segments=segments,
+    )
+    _render_transcription_section(input_wav=input_wav, stem_name=stem_name)
+    _render_score_section()
+
+
+def _render_chords_section(
+    input_wav: Path, output_lab: Path, backend_id: str, segments: list
+) -> None:
+    """
+    Render the chords section of the Analysis tab.
+
+    Parameters
+    ----------
+    input_wav : Path
+        Selected audio file.
+    output_lab : Path
+        Chords lab output path.
+    backend_id : str
+        Chord-detection backend id.
+    segments : list
+        Visible chord segments (for the voicing gallery).
+
+    Returns
+    -------
+    None
+    """
+    st.subheader("Chords")
+    if not output_lab.exists():
+        st.caption("No chords detected yet for this audio.")
+    run_button = st.button("🎹 Predict chords", type="primary")
+    _maybe_run_chords_prediction(
+        input_wav=input_wav,
+        output_lab=output_lab,
+        backend_id=backend_id,
+        run_button=run_button,
+    )
+    _render_detected_chord_chart(segments)
+    _render_chords_results_expander(output_lab=output_lab)
+    st.divider()
 
 
 # =============================================================================
@@ -2327,8 +2371,21 @@ def _make_progress_ui() -> ProgressCallback:
     return _cb
 
 
-def _render_transcription_tab() -> None:
-    """Render the transcription tab (audio -> MIDI notes + piano roll)."""
+def _render_transcription_section(input_wav: Path, stem_name: str | None) -> None:
+    """
+    Render the transcription section of the Analysis tab (audio -> MIDI).
+
+    Parameters
+    ----------
+    input_wav : Path
+        Selected audio file.
+    stem_name : str or None
+        Selected stem name (None when analyzing an uploaded file).
+
+    Returns
+    -------
+    None
+    """
     from music_workbench.transcription import (
         TranscriptionError,
         get_backend,
@@ -2340,40 +2397,9 @@ def _render_transcription_tab() -> None:
         MuScriptorBackend,
     )
 
-    st.caption("Transcribe a stem from the latest split (or an uploaded file) to MIDI.")
+    st.subheader("Transcription")
 
-    # --- Source: stem from the latest separation, else an uploaded file ---
-    stems_paths: dict[str, Path] = {}
-    stems_dir_str = st.session_state.get(SESSION_KEY_STEMS_DIR)
-    if stems_dir_str:
-        from urllib.parse import unquote
-
-        candidate = Path(unquote(str(stems_dir_str)))
-        if candidate.exists():
-            model = st.session_state.get(SESSION_KEY_SELECTED_MODEL, DEFAULT_SEP_MODEL)
-            stems_paths = list_stems_wav(
-                stems_dir=candidate,
-                stems=MODEL_STEMS.get(model, ["drums", "bass", "other", "vocals"]),
-            )
-
-    stem_name: str | None = None
-    if stems_paths:
-        stem_name = st.selectbox("Source stem", list(stems_paths.keys()))
-        audio_path = stems_paths[stem_name]
-    else:
-        st.info("No separation result yet — upload an audio file instead.")
-        uploaded = st.file_uploader(
-            "Upload audio",
-            type=[ext.lstrip(".") for ext in SUPPORTED_EXT],
-            key="transcription_upload",
-        )
-        if uploaded is None:
-            return
-        audio_path = save_bytes_to_file(
-            uploaded.getbuffer(), UPLOAD_DIR / safe_filename(uploaded.name)
-        )
-
-    # --- Backend + MuScriptor model: chosen once in the sidebar Settings ---
+    # Backend + MuScriptor model: chosen once in the sidebar Settings.
     backend_id = str(st.session_state.get(SESSION_KEY_TRANSCRIPTION_BACKEND, list_backends()[0]))
     muscriptor_model = str(
         st.session_state.get(SESSION_KEY_MUSCRIPTOR_MODEL, DEFAULT_MUSCRIPTOR_MODEL)
@@ -2381,31 +2407,51 @@ def _render_transcription_tab() -> None:
 
     conditioning: list[str] | None = None
     if backend_id == "muscriptor" and stem_name is not None:
-        if st.checkbox(f'Condition on the stem instrument "{stem_name}"', value=True):
+        if st.checkbox(
+            f'Condition on the stem instrument "{stem_name}"',
+            value=True,
+            key="analysis_conditioning",
+        ):
             conditioning = mt3_groups_for_stem(stem_name)
             st.caption(f"MT3 conditioning: {', '.join(conditioning)}")
 
-    if not st.button("🎵 Transcribe", type="primary"):
-        return
+    if st.button("🎵 Transcribe", type="primary"):
+        backend = (
+            MuScriptorBackend(model=muscriptor_model)
+            if backend_id == "muscriptor"
+            else get_backend(backend_id)
+        )
+        with st.status("Transcription in progress…", expanded=True):
+            on_progress = _make_progress_ui()
+            try:
+                result = backend.transcribe(
+                    input_wav, conditioning=conditioning, progress=on_progress
+                )
+            except (TranscriptionError, ValueError) as exc:
+                st.error(str(exc))
+                result = None
+        if result is not None:
+            st.session_state[SESSION_KEY_TRANSCRIPTION_RESULT] = result
 
-    if backend_id == "muscriptor":
-        backend = MuScriptorBackend(model=muscriptor_model)
-    else:
-        backend = get_backend(backend_id)
+    result = st.session_state.get(SESSION_KEY_TRANSCRIPTION_RESULT)
+    if result is not None:
+        _render_transcription_result(result)
+    st.divider()
 
-    with st.status("Transcription in progress…", expanded=True):
-        on_progress = _make_progress_ui()
-        try:
-            result = backend.transcribe(audio_path, conditioning=conditioning, progress=on_progress)
-        except TranscriptionError as exc:
-            st.error(str(exc))
-            return
-        except ValueError as exc:
-            st.error(str(exc))
-            return
-    st.session_state[SESSION_KEY_TRANSCRIPTION_RESULT] = result
 
-    result = st.session_state[SESSION_KEY_TRANSCRIPTION_RESULT]
+def _render_transcription_result(result: TranscriptionResult) -> None:
+    """
+    Render a transcription result: summary, MIDI download, piano roll, notes table.
+
+    Parameters
+    ----------
+    result : TranscriptionResult
+        Transcription result to display.
+
+    Returns
+    -------
+    None
+    """
     st.success(f"{len(result.notes)} notes detected — MIDI: `{result.midi_path}`")
     if result.midi_path is not None and result.midi_path.exists():
         st.download_button(
@@ -2456,8 +2502,8 @@ def _find_chords_lab() -> Path | None:
     return labs[0] if labs else None
 
 
-def _render_partition_tab() -> None:
-    """Render the score (sheet music) tab, consuming the current transcription."""
+def _render_score_section() -> None:
+    """Render the score section of the Analysis tab (engrave the current transcription)."""
     from music_workbench.chords.inspection import read_chords_lab
     from music_workbench.score import (
         ScoreOptions,
@@ -2467,9 +2513,10 @@ def _render_partition_tab() -> None:
     )
     from music_workbench.transcription.errors import TranscriptionError
 
+    st.subheader("Score")
     result = st.session_state.get(SESSION_KEY_TRANSCRIPTION_RESULT)
     if result is None:
-        st.info('Transcribe a track first in the "Transcription" tab.')
+        st.info("Transcribe a stem above first, then engrave it here.")
         return
 
     st.caption(
@@ -2592,7 +2639,7 @@ def main() -> None:
     -------
     None
     """
-    st.set_page_config(page_title=APP_TITLE, layout="centered")
+    st.set_page_config(page_title=APP_TITLE, layout="wide")
     inject_ui_tweaks()
     st.title(APP_TITLE)
 
@@ -2604,18 +2651,12 @@ def main() -> None:
     sep_backend, selected_model, active_workspace, _selected_backend = _render_sidebar()
 
     if active_workspace == "Audio Analysis":
-        st.caption("Load a track, isolate its stems, explore chords, transcribe to MIDI.")
-        tab_split, tab_chords, tab_transcription, tab_partition = st.tabs(
-            ["Stem separation", "Chord detection", "Transcription", "Score"]
-        )
+        st.caption("Load a track, isolate its stems, then analyze, transcribe and engrave.")
+        tab_split, tab_analysis = st.tabs(["Stem separation", "Analysis"])
         with tab_split:
             _render_split_tab(model=selected_model, backend=sep_backend)
-        with tab_chords:
-            _render_chords_tab()
-        with tab_transcription:
-            _render_transcription_tab()
-        with tab_partition:
-            _render_partition_tab()
+        with tab_analysis:
+            _render_analysis_tab()
     else:
         st.caption("Connect a MIDI keyboard to view live notes, chords, and exercises.")
         _render_live_harmony_tab()
