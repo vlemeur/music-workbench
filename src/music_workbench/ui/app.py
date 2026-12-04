@@ -2476,12 +2476,24 @@ def _render_partition_tab() -> None:
         f'Source: `{result.source.name}` — {len(result.notes)} notes — backend "{result.backend}"'
     )
 
-    engine_options = ["Engrave with music21 (MusicXML → PDF via MuseScore 4)"]
-    if result.backend == "muscriptor":
-        engine_options.append(
-            "Advanced: per-instrument PDF + tablatures (MuScriptor, requires MuseScore 4)"
-        )
-    engine = st.selectbox("Engraving engine", engine_options)
+    engine_labels = {
+        "music21": "Standard — one combined PDF (music21 → MusicXML → MuseScore 4)",
+        "muscriptor": (
+            "Advanced — per-instrument PDFs + guitar/bass tablatures "
+            "(MuScriptor sheets, needs MuseScore 4)"
+        ),
+    }
+    engine_ids = list(engine_labels) if result.backend == "muscriptor" else ["music21"]
+    engine = st.selectbox(
+        "Engraving engine",
+        options=engine_ids,
+        format_func=lambda engine_id: engine_labels[engine_id],
+        help=(
+            "**Standard**: the whole transcription is engraved into a single PDF. "
+            "**Advanced** (only for MuScriptor transcriptions): MuseScore renders one PDF "
+            "per instrument, plus fretted tablatures for guitar/bass."
+        ),
+    )
 
     # Key: detected value shown, editable before engraving.
     detected_key = st.session_state.get("score_detected_key", "")
@@ -2504,7 +2516,7 @@ def _render_partition_tab() -> None:
     on_progress = _make_progress_ui()
     try:
         with st.spinner("Engraving in progress (MuseScore can be slow)…"):
-            if engine.startswith("Advanced"):
+            if engine == "muscriptor":
                 score_result = muscriptor_sheets(result, progress=on_progress)
             else:
                 options = ScoreOptions(
@@ -2545,12 +2557,21 @@ def _render_partition_tab() -> None:
             mime="application/pdf",
             width="stretch",
         )
-        # In-app PDF preview: pages rendered to PNG in-process (pypdfium2).
-        from music_workbench.score.pdf_preview import render_pdf_pages
+        # In-app PDF preview: one page at a time, rendered to PNG in-process
+        # (pypdfium2) — rendering every page made large PDFs slow to reload.
+        from music_workbench.score.pdf_preview import count_pdf_pages, render_pdf_page
 
         try:
-            for i, png in enumerate(render_pdf_pages(score_result.pdf_path), start=1):
-                st.image(png, caption=f"Page {i}", width="stretch")
+            page_count = count_pdf_pages(score_result.pdf_path)
+            page = st.number_input(
+                "Preview page",
+                min_value=1,
+                max_value=max(1, page_count),
+                value=1,
+                step=1,
+            )
+            png = render_pdf_page(score_result.pdf_path, page_index=page - 1)
+            st.image(png, caption=f"Page {page} / {page_count}", width="stretch")
         except Exception as exc:  # corrupt PDF must not break the tab
             st.warning(f"PDF preview unavailable ({exc}) — download remains available.")
     for extra in score_result.extra_files:

@@ -26,3 +26,18 @@ def render_pdf_pages(pdf_path: Path, scale: float = 2.0) -> list[bytes]:
         bitmap.to_pil().save(buf, format="PNG")
         pages.append(buf.getvalue())
     return pages
+
+
+def count_pdf_pages(pdf_path: Path) -> int:
+    """Return the number of pages of ``pdf_path``."""
+    pdf = pdfium.PdfDocument(str(pdf_path))
+    return len(pdf)
+
+
+def render_pdf_page(pdf_path: Path, page_index: int, scale: float = 2.0) -> bytes:
+    """Render a single zero-based ``page_index`` of ``pdf_path`` to PNG bytes."""
+    pdf = pdfium.PdfDocument(str(pdf_path))
+    bitmap = pdf[page_index].render(scale=scale)
+    buf = BytesIO()
+    bitmap.to_pil().save(buf, format="PNG")
+    return buf.getvalue()

@@ -95,17 +95,10 @@ def _score_result_from_written(written: list[Path], quantized: bool = False) -> 
     if musicxml is None:
         raise SheetsUnavailableError(f"No MusicXML produced by muscriptor: {written}")
 
-    warnings = [
-        "Native MuScriptor engraving: per-instrument PDF + fretted tablatures for guitar/bass."
-    ]
-    if not quantized:
-        warnings.append(
-            "Unquantized notes: MuScriptor engraves the timing jitter as very short tied notes."
-        )
     return ScoreResult(
         musicxml_path=musicxml,
         pdf_path=full_pdf,
-        warnings=warnings,
+        warnings=[],
         engine="muscriptor",
         extra_files=extra,
     )
