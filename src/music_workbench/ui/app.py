@@ -17,10 +17,6 @@ import plotly.graph_objects as go
 import streamlit as st
 import streamlit.components.v1 as components
 
-from music_workbench.chords.benchmark import (
-    benchmark_chord_detection,
-    compute_chord_label_agreement,
-)
 from music_workbench.chords.detection import (
     get_chord_detection_backend,
     list_chord_detection_backends,
@@ -97,14 +93,17 @@ DEFAULT_SEP_MODEL: str = DEFAULT_BS_ROFORMER_MODEL
 
 # Session state keys
 SESSION_KEY_STEMS_DIR: str = "stems_dir"
+SESSION_KEY_ZOOM: str = "zoom_enabled"
+SESSION_KEY_ZOOM_RANGE: str = "zoom_range_s"
 SESSION_KEY_ZOOM_START_S: str = "zoom_start_s"
 SESSION_KEY_ZOOM_END_S: str = "zoom_end_s"
 SESSION_KEY_SELECTED_MODEL: str = "selected_model"
 SESSION_KEY_SEP_BACKEND: str = "sep_backend"
 SESSION_KEY_ACTIVE_WORKSPACE: str = "active_workspace"
 SESSION_KEY_CHORD_BACKEND: str = "chord_backend"
-SESSION_KEY_CHORD_BENCHMARK: str = "chord_benchmark"
 SESSION_KEY_CHORD_SINGLE_HAND: str = "chord_single_hand"
+SESSION_KEY_TRANSCRIPTION_BACKEND: str = "transcription_backend"
+SESSION_KEY_MUSCRIPTOR_MODEL: str = "muscriptor_model"
 SESSION_KEY_TRANSCRIPTION_RESULT: str = "transcription_result"
 SESSION_KEY_SCORE_RESULT: str = "score_result"
 
@@ -307,6 +306,8 @@ def _init_session_state() -> None:
     """
     if SESSION_KEY_STEMS_DIR not in st.session_state:
         st.session_state[SESSION_KEY_STEMS_DIR] = None
+    if SESSION_KEY_ZOOM not in st.session_state:
+        st.session_state[SESSION_KEY_ZOOM] = False
     if SESSION_KEY_ZOOM_START_S not in st.session_state:
         st.session_state[SESSION_KEY_ZOOM_START_S] = 0.0
     if SESSION_KEY_ZOOM_END_S not in st.session_state:
@@ -321,8 +322,14 @@ def _init_session_state() -> None:
         st.session_state[SESSION_KEY_ACTIVE_WORKSPACE] = "Audio Analysis"
     if SESSION_KEY_CHORD_BACKEND not in st.session_state:
         st.session_state[SESSION_KEY_CHORD_BACKEND] = "chordmini_chordnet"
-    if SESSION_KEY_CHORD_BENCHMARK not in st.session_state:
-        st.session_state[SESSION_KEY_CHORD_BENCHMARK] = None
+    if SESSION_KEY_TRANSCRIPTION_BACKEND not in st.session_state:
+        from music_workbench.transcription import list_backends
+
+        st.session_state[SESSION_KEY_TRANSCRIPTION_BACKEND] = list_backends()[0]
+    if SESSION_KEY_MUSCRIPTOR_MODEL not in st.session_state:
+        from music_workbench.transcription.muscriptor_backend import DEFAULT_MUSCRIPTOR_MODEL
+
+        st.session_state[SESSION_KEY_MUSCRIPTOR_MODEL] = DEFAULT_MUSCRIPTOR_MODEL
 
 
 def _dbfs_from_amplitude(amplitude: float) -> float:
@@ -644,6 +651,35 @@ def _render_sidebar() -> tuple[str, str, str, str]:
             )
             st.caption(get_chord_detection_backend(selected_backend).description)
 
+            from music_workbench.transcription import get_backend, list_backends
+
+            transcription_backend_ids = list_backends()
+            selected_transcription_backend = st.session_state.get(SESSION_KEY_TRANSCRIPTION_BACKEND)
+            if selected_transcription_backend not in transcription_backend_ids:
+                st.session_state[SESSION_KEY_TRANSCRIPTION_BACKEND] = transcription_backend_ids[0]
+            st.selectbox(
+                "Transcription backend",
+                options=transcription_backend_ids,
+                key=SESSION_KEY_TRANSCRIPTION_BACKEND,
+                format_func=lambda backend_id: get_backend(backend_id).label,
+                help="Backend used in the Transcription tab.",
+            )
+
+            if st.session_state[SESSION_KEY_TRANSCRIPTION_BACKEND] == "muscriptor":
+                from music_workbench.transcription.muscriptor_backend import (
+                    DEFAULT_MUSCRIPTOR_MODEL,
+                    MUSCRIPTOR_MODELS,
+                )
+
+                if st.session_state.get(SESSION_KEY_MUSCRIPTOR_MODEL) not in MUSCRIPTOR_MODELS:
+                    st.session_state[SESSION_KEY_MUSCRIPTOR_MODEL] = DEFAULT_MUSCRIPTOR_MODEL
+                st.selectbox(
+                    "MuScriptor model",
+                    options=list(MUSCRIPTOR_MODELS),
+                    key=SESSION_KEY_MUSCRIPTOR_MODEL,
+                    help="MuScriptor checkpoint used when the transcription backend is MuScriptor.",
+                )
+
             st.markdown("---")
         else:
             _render_live_harmony_sidebar_controls()
@@ -870,14 +906,9 @@ def _render_split_tab(model: str, backend: str = "demucs") -> None:
         return
 
     track_name = audio_path.stem
-    st.write("**File:**", audio_path.name)
-    st.write("**Model:**", model)
 
     if st.button("🚀 Split track", type="primary"):
         with st.status("Running stem separation…", expanded=True) as status:
-            st.write(
-                f"Splitting with model {model}… this can take a while depending on your CPU/GPU."
-            )
             on_progress = _make_progress_ui()
 
             try:
@@ -1081,22 +1112,33 @@ def _get_plot_config(duration_s: float) -> ChordsPlotConfig:
     ChordsPlotConfig
         Plot configuration.
     """
-    zoom = st.toggle("Zoom", value=False)
+    max_s = float(duration_s)
+    zoom = st.toggle("Zoom", key=SESSION_KEY_ZOOM)
     if zoom:
+        # Keyed widgets keep a stable identity across reruns, so the range no
+        # longer snaps back to the default (the keyless slider did that).
+        stored_range = st.session_state.get(SESSION_KEY_ZOOM_RANGE)
+        if stored_range is not None:
+            lo, hi = float(stored_range[0]), float(stored_range[1])
+            if not 0.0 <= lo <= hi <= max_s:
+                # Track shorter than the stored range: drop it so the slider
+                # falls back to its default instead of going out of bounds.
+                del st.session_state[SESSION_KEY_ZOOM_RANGE]
         start_s, end_s = st.slider(
             "Time range (seconds)",
             min_value=0.0,
-            max_value=float(duration_s),
-            value=(0.0, float(min(duration_s, 20.0))),
+            max_value=max_s,
+            value=(0.0, min(max_s, 20.0)),
             step=0.1,
+            key=SESSION_KEY_ZOOM_RANGE,
         )
         st.session_state[SESSION_KEY_ZOOM_START_S] = float(start_s)
         st.session_state[SESSION_KEY_ZOOM_END_S] = float(end_s)
         return ChordsPlotConfig(start_s=float(start_s), end_s=float(end_s))
 
     st.session_state[SESSION_KEY_ZOOM_START_S] = 0.0
-    st.session_state[SESSION_KEY_ZOOM_END_S] = float(duration_s)
-    return ChordsPlotConfig(start_s=0.0, end_s=float(duration_s))
+    st.session_state[SESSION_KEY_ZOOM_END_S] = max_s
+    return ChordsPlotConfig(start_s=0.0, end_s=max_s)
 
 
 def _render_chords_plot(output_lab: Path, input_wav: Path) -> tuple[float | None, list]:
@@ -1265,105 +1307,6 @@ def _render_chords_results_expander(output_lab: Path) -> None:
         st.code(lab_content, language="text")
 
 
-def _render_chord_benchmark_section(input_wav: Path, benchmark_dir: Path) -> None:
-    """Render a lightweight benchmark UI for available chord backends."""
-    available_backends = list_chord_detection_backends()
-    backend_ids = [backend.backend_id for backend in available_backends]
-
-    with st.expander("Benchmark backends", expanded=False):
-        st.caption(
-            "This compares runtime and output consistency across backends. "
-            "Without reference annotations, it is not a ground-truth accuracy benchmark."
-        )
-
-        selected_backends = st.multiselect(
-            "Backends to benchmark",
-            backend_ids,
-            default=backend_ids,
-            format_func=lambda backend_id: get_chord_detection_backend(backend_id).label,
-        )
-
-        run_benchmark = st.button(
-            "Run benchmark",
-            type="secondary",
-            width="stretch",
-            disabled=not selected_backends,
-        )
-
-        if run_benchmark:
-            try:
-                on_progress = _make_progress_ui()
-                results = benchmark_chord_detection(
-                    input_wav=input_wav,
-                    output_dir=benchmark_dir,
-                    backend_ids=selected_backends,
-                    progress=on_progress,
-                )
-                st.session_state[SESSION_KEY_CHORD_BENCHMARK] = {
-                    "input_wav": str(input_wav),
-                    "results": [
-                        {
-                            "backend_id": result.backend_id,
-                            "label": result.label,
-                            "output_lab": str(result.output_lab) if result.output_lab else None,
-                            "runtime_s": result.runtime_s,
-                            "segment_count": result.segment_count,
-                            "unique_label_count": result.unique_label_count,
-                            "success": result.success,
-                            "error": result.error,
-                        }
-                        for result in results
-                    ],
-                }
-            except (FileNotFoundError, OSError, RuntimeError, ValueError) as exc:
-                st.error(str(exc))
-
-        benchmark_report = st.session_state.get(SESSION_KEY_CHORD_BENCHMARK)
-        if not benchmark_report or benchmark_report.get("input_wav") != str(input_wav):
-            return
-
-        benchmark_rows = benchmark_report["results"]
-        if not benchmark_rows:
-            return
-
-        st.table(
-            [
-                {
-                    "Backend": row["label"],
-                    "Status": "ok" if row["success"] else "failed",
-                    "Runtime (s)": f"{row['runtime_s']:.2f}",
-                    "Segments": row["segment_count"],
-                    "Unique labels": row["unique_label_count"],
-                    "Output": row["output_lab"] or "-",
-                }
-                for row in benchmark_rows
-            ]
-        )
-
-        failures = [row for row in benchmark_rows if not row["success"]]
-        for row in failures:
-            st.warning(f"{row['label']}: {row['error']}")
-
-        successful_rows = [row for row in benchmark_rows if row["success"] and row["output_lab"]]
-        if len(successful_rows) < 2:
-            return
-
-        st.caption("Cross-backend exact-label agreement on a 100 ms grid.")
-        for index, first_row in enumerate(successful_rows):
-            first_output = Path(first_row["output_lab"])
-            first_segments = read_chords_lab(first_output)
-            for second_row in successful_rows[index + 1 :]:
-                second_output = Path(second_row["output_lab"])
-                second_segments = read_chords_lab(second_output)
-                agreement = compute_chord_label_agreement(first_segments, second_segments)
-                if agreement is None:
-                    st.write(f"{first_row['label']} vs {second_row['label']}: n/a")
-                else:
-                    st.write(
-                        f"{first_row['label']} vs {second_row['label']}: {agreement:.1%} agreement"
-                    )
-
-
 def _render_chords_tab() -> None:
     """
     Render the chord detection tab.
@@ -1387,7 +1330,6 @@ def _render_chords_tab() -> None:
 
     input_wav = stems_paths[selected_stem]
     output_lab = stems_dir / f"chords_{selected_backend}.lab"
-    benchmark_dir = stems_dir / "chord_benchmark"
 
     _maybe_run_chords_prediction(
         input_wav=input_wav,
@@ -1395,8 +1337,6 @@ def _render_chords_tab() -> None:
         backend_id=selected_backend,
         run_button=run_button,
     )
-
-    _render_chord_benchmark_section(input_wav=input_wav, benchmark_dir=benchmark_dir)
 
     with st.container(border=True):
         st.subheader("Audio inspector")
@@ -2397,7 +2337,6 @@ def _render_transcription_tab() -> None:
     )
     from music_workbench.transcription.muscriptor_backend import (
         DEFAULT_MUSCRIPTOR_MODEL,
-        MUSCRIPTOR_MODELS,
         MuScriptorBackend,
     )
 
@@ -2434,24 +2373,15 @@ def _render_transcription_tab() -> None:
             uploaded.getbuffer(), UPLOAD_DIR / safe_filename(uploaded.name)
         )
 
-    # --- Backend selector: MuScriptor (quality) showcased first ---
-    backend_names = list_backends()
-    backend_labels = {name: get_backend(name).label for name in backend_names}
-    backend_id = st.selectbox(
-        "Backend", backend_names, index=0, format_func=lambda name: backend_labels[name]
+    # --- Backend + MuScriptor model: chosen once in the sidebar Settings ---
+    backend_id = str(st.session_state.get(SESSION_KEY_TRANSCRIPTION_BACKEND, list_backends()[0]))
+    muscriptor_model = str(
+        st.session_state.get(SESSION_KEY_MUSCRIPTOR_MODEL, DEFAULT_MUSCRIPTOR_MODEL)
     )
 
     conditioning: list[str] | None = None
-    muscriptor_model = DEFAULT_MUSCRIPTOR_MODEL
-    if backend_id == "muscriptor":
-        muscriptor_model = st.selectbox(
-            "MuScriptor model",
-            list(MUSCRIPTOR_MODELS),
-            index=list(MUSCRIPTOR_MODELS).index("medium"),
-        )
-        if stem_name is not None and st.checkbox(
-            f'Condition on the stem instrument "{stem_name}"', value=True
-        ):
+    if backend_id == "muscriptor" and stem_name is not None:
+        if st.checkbox(f'Condition on the stem instrument "{stem_name}"', value=True):
             conditioning = mt3_groups_for_stem(stem_name)
             st.caption(f"MT3 conditioning: {', '.join(conditioning)}")
 
