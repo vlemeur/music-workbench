@@ -121,7 +121,7 @@ Auto-generated from `.workspace/bench/aggregates/` — do not edit by hand.
 uv run python scripts/download_eval_data.py --dataset urmp          # CC BY 4.0 record, md5-pinned
 uv run python scripts/download_eval_data.py --dataset maestro --with-midi
 just download-msst-checkpoints
-export HF_TOKEN=...                                    # gated MuScriptor repo
+# HF_TOKEN via the repo .env (cp .env.example .env) or exported — gated MuScriptor repo
 
 # run (user-side, heavy; URMP stems are separated once per excerpt, cached)
 just bench-transcription

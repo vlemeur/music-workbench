@@ -15,7 +15,8 @@ Prerequisites checked up front:
   --dataset maestro --with-midi);
 - C1 stems under .workspace/bench/stems/separation/bs_roformer_6stem/
   (`just bench-separation --models bs_roformer_6stem`);
-- HF_TOKEN in the environment for muscriptor (gated HF repo) — Basic Pitch
+- HF_TOKEN for muscriptor (gated HF repo), from the environment OR the
+  git-ignored repo .env (exported env wins; see .env.example) — Basic Pitch
   (ONNX) needs no token.
 
 Each (model, input, conditioning, excerpt) cell is cached under
@@ -48,11 +49,19 @@ TRANSCRIPTION_MODELS = ("basic-pitch-onnx", "muscriptor-medium")
 
 
 def check_prerequisites(model_ids: list[str]) -> list[str]:
-    """Return the list of blocking problems (empty = ready to run)."""
+    """Return the list of blocking problems (empty = ready to run).
+
+    HF_TOKEN comes from the environment OR the git-ignored repo .env (an
+    exported variable wins) — same convention as scripts/muscriptor_smoke.py.
+    """
+    from music_workbench.env import load_repo_dotenv
+
+    load_repo_dotenv()
     problems: list[str] = []
     if any(m.startswith("muscriptor") for m in model_ids) and not os.environ.get("HF_TOKEN"):
         problems.append(
-            "HF_TOKEN is not set — required by the gated MuScriptor HF repos "
+            "HF_TOKEN is not set (neither exported nor in the repo .env — see "
+            ".env.example) — required by the gated MuScriptor HF repos "
             "(basic-pitch-onnx alone does not need it)"
         )
     for model_id in (STEM_MODEL_ID,):

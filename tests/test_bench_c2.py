@@ -214,10 +214,11 @@ def test_urmp_gt_notes_window_and_instruments(tmp_path: Path) -> None:
 
 @pytest.mark.slow
 def test_urmp_groups_are_valid_mt3_group_names() -> None:
-    pytest.importorskip("muscriptor")
-    from muscriptor.tokenizer.mt3 import MT3_FULL_PLUS_GROUP_NAMES
+    import importlib
 
-    invalid = set(gt.URMP_INSTRUMENT_TO_MT3_GROUP.values()) - set(MT3_FULL_PLUS_GROUP_NAMES)
+    pytest.importorskip("muscriptor")
+    mt3 = importlib.import_module("muscriptor.tokenizer.mt3")  # importlib: CI ty is extra-free
+    invalid = set(gt.URMP_INSTRUMENT_TO_MT3_GROUP.values()) - set(mt3.MT3_FULL_PLUS_GROUP_NAMES)
     assert not invalid
 
 
@@ -314,8 +315,9 @@ def test_aggregate_counts_finite_only() -> None:
 @pytest.mark.slow
 def test_gm_groups_are_valid_mt3_group_names() -> None:
     """Every mapped group must exist in muscriptor's MT3_FULL_PLUS taxonomy."""
-    pytest.importorskip("muscriptor")
-    from muscriptor.tokenizer.mt3 import MT3_FULL_PLUS_GROUP_NAMES
+    import importlib
 
-    invalid = set(gt.GM_PROGRAM_TO_MT3_GROUP.values()) - set(MT3_FULL_PLUS_GROUP_NAMES)
+    pytest.importorskip("muscriptor")
+    mt3 = importlib.import_module("muscriptor.tokenizer.mt3")  # importlib: CI ty is extra-free
+    invalid = set(gt.GM_PROGRAM_TO_MT3_GROUP.values()) - set(mt3.MT3_FULL_PLUS_GROUP_NAMES)
     assert not invalid

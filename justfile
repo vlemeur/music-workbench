@@ -66,7 +66,8 @@ bench-chords *ARGS="":
 # Heavy — user-run only. Needs:
 #   uv run python scripts/download_eval_data.py --dataset maestro --with-midi
 #   just bench-separation -- --models bs_roformer_6stem   # C1 stem cache
-#   HF_TOKEN set in the env (gated MuScriptor repo; basic-pitch-onnx needs none)
+#   HF_TOKEN in the env or in the repo .env (gated MuScriptor repo;
+#   basic-pitch-onnx needs none) — see .env.example
 #   just bench-transcription
 #   just bench-transcription -- --models muscriptor-medium
 bench-transcription *ARGS="":
