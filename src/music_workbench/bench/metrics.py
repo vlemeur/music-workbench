@@ -191,19 +191,44 @@ def _frame_f1(
 # ---------------------------------------------------------------------------
 
 
+def _sanitize_chord_label(label: str) -> str:
+    """Make a chord label acceptable to mir_eval.chord (0.8 rejects slash chords
+    entirely): drop the ``/bass`` part, then fall back to ``N`` (no chord) if
+    the remainder is still invalid. CSR MajMin/Mirex ignore the bass anyway;
+    for CSR Exact the comparison is therefore root+quality only (documented).
+    """
+    import mir_eval.chord as mc
+
+    lab = str(label).strip()
+    if "/" in lab:
+        lab = lab.split("/", 1)[0]
+    try:
+        mc.validate_chord_label(lab)
+        return lab
+    except mc.InvalidChordException:
+        return mc.NO_CHORD
+
+
 def chord_csr(
     ref_intervals: np.ndarray,
     ref_labels: list[str],
     est_intervals: np.ndarray,
     est_labels: list[str],
 ) -> dict[str, float]:
-    """CSR Exact / MajMin / Mirex, all sampled identically by mir_eval."""
+    """CSR Exact / MajMin / Mirex, all sampled identically by mir_eval.
+
+    Labels are sanitized first (slash basses dropped, invalid -> N) because
+    backends emit slash chords (e.g. madmom's bass post-processing) that
+    mir_eval 0.8 rejects outright.
+    """
     import mir_eval.chord as mc
     from mir_eval import util as m_util
 
     ref_intervals = np.asarray(ref_intervals, dtype=np.float64).reshape(-1, 2)
     est_intervals = np.asarray(est_intervals, dtype=np.float64).reshape(-1, 2)
-    out = mc.evaluate(ref_intervals, list(ref_labels), est_intervals, list(est_labels))
+    ref_labels = [_sanitize_chord_label(lab) for lab in ref_labels]
+    est_labels = [_sanitize_chord_label(lab) for lab in est_labels]
+    out = mc.evaluate(ref_intervals, ref_labels, est_intervals, est_labels)
     # Exact CSR reuses mir_eval's own sampling: adjust est to the ref span,
     # merge labeled intervals (segment-majority), weight by duration.
     est_iv, est_lab = m_util.adjust_intervals(

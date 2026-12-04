@@ -322,17 +322,23 @@ def _estimate_segment_lowest_pitch_class(
     if rms < 0.01:
         return None, 0.0
 
+    # Short segments (low sample rates, e.g. 16 kHz URMP excerpts) can be
+    # shorter than the nominal 8192-sample window: clamp the STFT to the clip
+    # (center=False requires n_fft <= len(y)).
+    n_fft = max(256, min(8192, int(2 ** np.floor(np.log2(clip.size)))))
+    win_length = min(4096, n_fft)
+    hop_length = min(512, win_length // 2)
     spectrum = np.abs(
         librosa.stft(
             clip.astype(np.float32),
-            n_fft=8192,
-            hop_length=512,
-            win_length=4096,
+            n_fft=n_fft,
+            hop_length=hop_length,
+            win_length=win_length,
             center=False,
         )
     )
     average_spectrum = spectrum.mean(axis=1)
-    freqs = librosa.fft_frequencies(sr=sample_rate, n_fft=8192)
+    freqs = librosa.fft_frequencies(sr=sample_rate, n_fft=n_fft)
     mask = (freqs >= 180.0) & (freqs <= 1400.0)
     if not np.any(mask):
         return None, 0.0

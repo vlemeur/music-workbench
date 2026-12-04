@@ -87,18 +87,25 @@ class BenchCache:
             return None
         return json.loads(path.read_text(encoding="utf-8"))
 
-    def iter_results(self, task: str, model_id: str, variant: str = "") -> list[dict[str, Any]]:
-        """All stored per-excerpt results for one (task, model[, variant]).
+    def iter_results(
+        self, task: str, model_id: str, variant: str | None = ""
+    ) -> list[dict[str, Any]]:
+        """Stored per-excerpt results for one (task, model[, variant]).
 
-        With ``variant=""`` only plain ``<excerpt_id>.json`` files are read:
-        variant files carry a ``--`` in their name and are excluded.
+        ``variant=""`` reads only plain ``<excerpt_id>.json`` files (variant
+        files carry a ``--`` in their name and are excluded); a specific
+        ``variant`` reads only ``<excerpt_id>--<variant>.json``; ``None`` reads
+        ALL result files of the model (used when aggregating across variants,
+        e.g. per-track stem cells).
         """
         folder = self.root / "results" / task / model_id
         if not folder.exists():
             return []
         results = []
         for path in sorted(folder.rglob("*.json")):
-            if variant:
+            if variant is None:
+                pass  # all files, variants included
+            elif variant:
                 if not path.name.endswith(f"--{variant}.json"):
                     continue
             elif "--" in path.stem:

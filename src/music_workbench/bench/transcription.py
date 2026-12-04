@@ -295,7 +295,7 @@ def run_transcription_bench(
                 base = variant_name(input_kind, conditioning)
                 results = [
                     r
-                    for r in cache.iter_results("transcription", model_id)
+                    for r in cache.iter_results("transcription", model_id, variant=None)
                     if r.get("input") == input_kind and r.get("conditioning") == conditioning
                 ]
                 agg = aggregate_results(results, model_id, base)

@@ -89,6 +89,36 @@ Fixed conditions (any addition is an ECART reported before the run):
 
 Auto-generated from `.workspace/bench/aggregates/` — do not edit by hand.
 
+| model | input | conditioning | onset F1 | offset F1 | frame F1 | multi F1 | N |
+|---|---|---|---|---|---|---|---|
+| basic-pitch-onnx | mix | off | 0.75 | 0.66 | 0.75 | N/A | 22 |
+| basic-pitch-onnx | mix | on | 0.75 | 0.66 | 0.75 | N/A | 22 |
+| basic-pitch-onnx | stem | off | 0.76 | 0.72 | 0.84 | N/A | 52 |
+| basic-pitch-onnx | stem | on | 0.76 | 0.72 | 0.84 | N/A | 52 |
+| muscriptor-medium | mix | off | 0.73 | 0.66 | 0.78 | 0.22 | 22 |
+| muscriptor-medium | mix | on | 0.73 | 0.67 | 0.78 | 0.24 | 22 |
+| muscriptor-medium | stem | off | 0.66 | 0.71 | 0.81 | 0.14 | 52 |
+| muscriptor-medium | stem | on | 0.59 | 0.73 | 0.83 | 0.38 | 52 |
+
+N = total excerpts scored (URMP body + MAESTRO control; MoisesDB is N/A-GT). multi F1 is N/A for backends without instrument identity (Basic Pitch).
+
+Per dataset (N explicit):
+
+| dataset | onset_f1 | offset_f1 | frame_f1 | multi_f1 | N |
+|---|---|---|---|---|---|
+| urmp | 0.72 | 0.76 | 0.86 | N/A | 12 |
+| maestro | 0.78 | 0.54 | 0.61 | N/A | 10 |
+App-separator check (quantified limitation, NOT a matrix column): SDR in dB of the `bs_roformer_6stem` `other` stem vs each URMP oracle stem (the real isolated recording). Low/negative SDR = the current pipeline does not isolate chamber instruments (they land in the residual `other`); the oracle-stem matrix rows above are the ceiling.
+
+| excerpt | track | instrument | SDR other-vs-oracle (dB) |
+|---|---|---|---|
+| urmp/02_Sonata_vn_vn | 1 | vn | -28.28 |
+| urmp/02_Sonata_vn_vn | 2 | vn | -36.95 |
+| urmp/07_GString_tpt_tbn | 1 | tpt | -31.54 |
+| urmp/07_GString_tpt_tbn | 2 | tbn | -38.39 |
+| urmp/09_Jesus_tpt_vn | 1 | tpt | -35.11 |
+| urmp/09_Jesus_tpt_vn | 2 | vn | -38.90 |
+
 <!-- BENCH-RESULTS:END -->
 
 ## Caveats

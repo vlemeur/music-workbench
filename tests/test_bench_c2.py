@@ -98,6 +98,23 @@ def test_chord_csr_exact_vs_majmin_differ() -> None:
     assert out["csr_majmin"] == pytest.approx(1.0)
 
 
+def test_chord_csr_sanitizes_slash_chords() -> None:
+    """Backends emit slash chords (G:maj/B) that mir_eval 0.8 rejects: the bass
+    is dropped and scoring proceeds (documented: Exact compares root+quality)."""
+    iv = np.array([[0.0, 2.0]])
+    out = metrics.chord_csr(iv, ["G"], iv, ["G:maj/B"])
+    # bass dropped, but Exact keeps the full label: "G" != "G:maj"; MajMin agrees
+    assert out["csr_exact"] == pytest.approx(0.0)
+    assert out["csr_majmin"] == pytest.approx(1.0)
+    out_same = metrics.chord_csr(iv, ["G:maj"], iv, ["G:maj/B"])
+    assert out_same["csr_exact"] == pytest.approx(1.0)
+    out2 = metrics.chord_csr(iv, ["G"], iv, ["G:min/B"])
+    assert out2["csr_exact"] == pytest.approx(0.0)
+    # fully invalid label falls back to N (no chord)
+    out3 = metrics.chord_csr(iv, ["N"], iv, ["???"])
+    assert out3["csr_exact"] == pytest.approx(1.0)
+
+
 def test_chord_csr_segment_majority_sampling() -> None:
     # ref segment [0,4] C; est splits it 50/50 C / G -> majority is a tie, mir_eval
     # picks one deterministically; either way the weighted score is 0.5.
@@ -311,6 +328,8 @@ def test_cache_variant_roundtrip(tmp_path: Path) -> None:
     assert len(cache.iter_results("transcription", "m", "mix-off")) == 1
     assert len(cache.iter_results("transcription", "m")) == 1  # plain only, no "--" files
     assert len(cache.iter_results("transcription", "m", "stem-on")) == 1
+    # variant=None reads ALL files, variants included (cross-variant aggregation)
+    assert len(cache.iter_results("transcription", "m", variant=None)) == 3
 
 
 # --- aggregation ---------------------------------------------------------------
