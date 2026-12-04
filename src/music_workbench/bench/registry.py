@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from music_workbench.bench.manifest import DEFAULT_MANIFEST, Manifest
+from music_workbench.bench.manifest import C2_MANIFEST, DEFAULT_MANIFEST, Manifest
 from music_workbench.bench.stem_mapping import MEGA53_STEMS
 
 # Run results + separated stems live in the git-ignored local workspace
@@ -111,12 +111,69 @@ MODELS: dict[str, ModelSpec] = {
     ),
 }
 
+# --- Transcription models (mission C2): the two app backends, fixed set -----
+# "conditions" (mix/stem x conditioning off/on) are cell variants, not models.
+MODELS.update(
+    {
+        "basic-pitch-onnx": ModelSpec(
+            model_id="basic-pitch-onnx",
+            task="transcription",
+            backend="transcription",
+            model_name="basic-pitch-onnx",
+            stems=(),
+            notes="No instrument identity: onset/offset/frame F1 only, multi-F1 N/A (doc).",
+        ),
+        "muscriptor-medium": ModelSpec(
+            model_id="muscriptor-medium",
+            task="transcription",
+            backend="transcription",
+            model_name="muscriptor:medium",
+            stems=(),
+            notes="MuScriptor medium (gated HF repo, needs HF_TOKEN); supports MT3 conditioning.",
+        ),
+    }
+)
+
+# --- Chord models (mission C2) ----------------------------------------------
+MODELS.update(
+    {
+        "chordmini_btc": ModelSpec(
+            model_id="chordmini_btc",
+            task="chords",
+            backend="chords",
+            model_name="chordmini_btc",
+            stems=(),
+            notes="ChordMini BTC backend (checkout in .cache/chordmini).",
+        ),
+        "madmom": ModelSpec(
+            model_id="madmom",
+            task="chords",
+            backend="chords",
+            model_name="madmom",
+            stems=(),
+            notes="Madmom DeepChroma baseline.",
+        ),
+    }
+)
+
 TASKS: dict[str, TaskSpec] = {
     "separation": TaskSpec(
         task_id="separation",
         manifest_path=DEFAULT_MANIFEST,
         doc_path=Path("docs") / "bench" / "separation.md",
         metric="sdr_museval",
+    ),
+    "transcription": TaskSpec(
+        task_id="transcription",
+        manifest_path=C2_MANIFEST,  # URMP body + MAESTRO control (mission C2b)
+        doc_path=Path("docs") / "bench" / "transcription.md",
+        metric="mir_eval.transcription (MuScriptor protocol)",
+    ),
+    "chords": TaskSpec(
+        task_id="chords",
+        manifest_path=C2_MANIFEST,
+        doc_path=Path("docs") / "bench" / "chords.md",
+        metric="CSR via mir_eval.chord (Exact/MajMin/Mirex)",
     ),
 }
 

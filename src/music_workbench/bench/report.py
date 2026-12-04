@@ -69,8 +69,97 @@ def render_results_markdown(aggregates: dict[str, dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def update_doc(doc_path: Path, aggregates: dict[str, dict[str, Any]]) -> None:
-    """Replace the marked results region of ``doc_path`` with fresh tables."""
+def _per_dataset_lines(per_dataset: dict[str, Any], metric_keys: tuple[str, ...]) -> list[str]:
+    """Per-dataset breakdown table (URMP = body, MAESTRO = control; N explicit)."""
+    header = "| dataset | " + " | ".join(metric_keys) + " | N |"
+    lines = ["", "Per dataset (N explicit):", "", header, "|" + "---|" * (len(metric_keys) + 2)]
+    for dataset, dm in per_dataset.items():
+        cells = [dataset]
+        cells += [_fmt(dm.get(k, {}).get("mean")) for k in metric_keys]
+        cells.append(str(dm.get("n_excerpts", 0)))
+        lines.append("| " + " | ".join(cells) + " |")
+    return lines
+
+
+def render_transcription_markdown(aggregates: dict[str, dict[str, Any]]) -> str:
+    """Table for transcription aggregates keyed ``"<model>--<input>-<cond>"``."""
+    f1_keys = ("onset_f1", "offset_f1", "frame_f1", "multi_f1")
+    lines = [
+        "| model | input | conditioning | onset F1 | offset F1 | frame F1 | multi F1 | N |",
+        "|" + "---|" * 8,
+    ]
+    for key, agg in aggregates.items():
+        model_id, variant = key.rsplit("--", 1)
+        input_kind, conditioning = variant.split("-", 1)
+        m = agg.get("metrics", {})
+        cells = [model_id, input_kind, conditioning]
+        cells += [_fmt(m.get(k, {}).get("mean")) for k in f1_keys]
+        cells.append(str(agg.get("n_excerpts", 0)))
+        lines.append("| " + " | ".join(cells) + " |")
+    lines += [
+        "",
+        "N = total excerpts scored (URMP body + MAESTRO control; MoisesDB is "
+        "N/A-GT). multi F1 is N/A for backends without instrument identity "
+        "(Basic Pitch).",
+    ]
+    first = next(iter(aggregates.values()), {})
+    if first.get("per_dataset"):
+        lines += _per_dataset_lines(first["per_dataset"], f1_keys)
+    return "\n".join(lines)
+
+
+def render_chords_markdown(aggregates: dict[str, dict[str, Any]]) -> str:
+    """Table for chord aggregates keyed ``"<backend>--<input>"``."""
+    csr_keys = ("csr_exact", "csr_majmin", "csr_mirex")
+    lines = [
+        "| backend | input | CSR Exact | CSR MajMin | CSR Mirex | N |",
+        "|" + "---|" * 6,
+    ]
+    for key, agg in aggregates.items():
+        model_id, variant = key.rsplit("--", 1)
+        m = agg.get("metrics", {})
+        cells = [model_id, variant]
+        cells += [_fmt(m.get(k, {}).get("mean")) for k in csr_keys]
+        cells.append(str(agg.get("n_excerpts", 0)))
+        lines.append("| " + " | ".join(cells) + " |")
+    lines += [
+        "",
+        "N = total excerpts scored (URMP body + MAESTRO control; MoisesDB is "
+        "N/A-GT). GT chords are derived from the dataset MIDI/note annotations "
+        "— see the ECART note in this doc; CSR is mir_eval.chord with standard "
+        "segment-majority sampling.",
+    ]
+    first = next(iter(aggregates.values()), {})
+    if first.get("per_dataset"):
+        lines += _per_dataset_lines(first["per_dataset"], csr_keys)
+    return "\n".join(lines)
+
+
+def render_app_separator_markdown(check: dict[str, Any]) -> str:
+    """Mini-table for the C2c app-separator check (SDR of the 6-stem 'other'
+    stem vs each URMP oracle stem, on a few excerpts only — a quantified
+    limitation, not a matrix column)."""
+    lines = [
+        "",
+        "App-separator check (quantified limitation, NOT a matrix column): SDR in dB "
+        f"of the `{check.get('model_id', 'bs_roformer_6stem')}` `other` stem vs each "
+        "URMP oracle stem (the real isolated recording). Low/negative SDR = the "
+        "current pipeline does not isolate chamber instruments (they land in the "
+        "residual `other`); the oracle-stem matrix rows above are the ceiling.",
+        "",
+        "| excerpt | track | instrument | SDR other-vs-oracle (dB) |",
+        "|---|---|---|---|",
+    ]
+    for excerpt_id, rows in check.get("per_excerpt", {}).items():
+        for r in rows:
+            lines.append(
+                f"| {excerpt_id} | {r['track_n']} | {r['instrument']} | {r['sdr_db']:.2f} |"
+            )
+    return "\n".join(lines)
+
+
+def update_doc_block(doc_path: Path, markdown: str) -> None:
+    """Replace the marked results region of ``doc_path`` with ``markdown``."""
     text = doc_path.read_text(encoding="utf-8")
     # Blank lines around the table are required: directly after an HTML
     # comment, CommonMark does not parse the pipes as a table.
@@ -79,7 +168,7 @@ def update_doc(doc_path: Path, aggregates: dict[str, dict[str, Any]]) -> None:
     block = (
         f"{RESULTS_START}\n\n"
         "Auto-generated from `.workspace/bench/aggregates/` — do not edit by hand.\n\n"
-        f"{render_results_markdown(aggregates)}\n\n{RESULTS_END}"
+        f"{markdown}\n\n{RESULTS_END}"
     )
     if RESULTS_START in text and RESULTS_END in text:
         before, rest = text.split(RESULTS_START, 1)
@@ -87,3 +176,8 @@ def update_doc(doc_path: Path, aggregates: dict[str, dict[str, Any]]) -> None:
         doc_path.write_text(before + block + after, encoding="utf-8")
     else:
         doc_path.write_text(text.rstrip("\n") + "\n\n" + block + "\n", encoding="utf-8")
+
+
+def update_doc(doc_path: Path, aggregates: dict[str, dict[str, Any]]) -> None:
+    """Replace the marked results region of ``doc_path`` with fresh tables."""
+    update_doc_block(doc_path, render_results_markdown(aggregates))

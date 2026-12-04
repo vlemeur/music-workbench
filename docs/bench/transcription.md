@@ -1,0 +1,137 @@
+# Transcription benchmark (mission C2b)
+
+Decision bench for the audio-to-MIDI stage. Manifest:
+`src/music_workbench/bench/manifests/c2_v1.json` — **12 URMP pieces (body) +
+10 MAESTRO excerpts (control)**, 60 s excerpts (URMP pieces shorter than 60 s
+are used whole), seed 20260204.
+
+## Roles of the two datasets
+
+- **URMP is the body of the matrix.** URMP (Li et al. 2018, IEEE TMM) is 44
+  chamber pieces, each instrument recorded separately and mixed back: real
+  multitrack audio **with per-instrument note GT** (`Notes_*.txt`: onset /
+  pitch Hz / duration). This is where H1–H3 are actually measurable: dense
+  mixes, GT per instrument, stems from a real separation.
+- **MAESTRO is the control** (piano solo, official MIDI GT): `mix` ≈ `stem`
+  is expected there; a significant gap is a pipeline bug, not a model effect.
+- **MoisesDB is N/A-GT** (v0.1 ships no MIDI) — écart C2-1, resolved for the
+  body by URMP; MoisesDB cells are not run.
+
+## Dataset source and license
+
+URMP original page (labsites.rochester.edu) states **no license**; we use the
+YourMT3-prepared 16 kHz re-release on **Zenodo record 10.5281/zenodo.10009959
+(CC BY 4.0)**, file `urmp_yourmt3_16k.tar.gz`, MD5-pinned
+(`4f539c71678a77ba34f6dfca41072102`), downloaded by
+`uv run python scripts/download_eval_data.py --dataset urmp`. Audio is never
+committed; only ids + hashes live in the manifest. Selection: 3 duets / 3
+trios / 3 quartets / 3 quintets from the 44-piece pool, seeded shuffle
+(seed 20260204), resolved list committed in the manifest.
+
+## Matrix
+
+Fixed conditions (any addition is an ECART reported before the run):
+
+| factor | values |
+|---|---|
+| model | `basic-pitch-onnx`, `muscriptor-medium` |
+| input | `mix` (excerpt mixture), `stem` (the excerpt's reference-stem output of the 6-stem BS-RoFormer) |
+| conditioning | `off`, `on` |
+
+- **stem input on URMP = the ORACLE stem** (mission C2c): the real isolated
+  recording of each instrument track (`AuSep_n_instr_*.wav`, cut with the
+  SAME window as the mix — time-aligned by construction). One stem cell per
+  (excerpt, track), GT = that track's notes only. mix-vs-oracle-stem is the
+  **ceiling** of the hypothesis "separation helps transcription".
+- **stem input on MAESTRO** = the C1-cached separated `piano` stem (piano
+  solo has no isolated recording), GT = keyboard groups.
+- **conditioning on** = the MT3 group of the track's instrument on a URMP
+  stem input (the inferred mapping); on the URMP mix, `on` = the union of the
+  piece's instrument groups; on the MAESTRO mix, `on` = the GT keyboard groups.
+- Cell count: mix = 2 models × 2 cond × 22 excerpts = 88; stem = 2 models ×
+  2 cond × (42 URMP tracks + 10 MAESTRO) = 208 → **296 cells total**.
+- **App-separator mini-check** (not a matrix column): on the first 3 URMP
+  excerpts, SDR of the 6-stem `other` stem vs each oracle stem — the
+  quantified statement "the current pipeline does not isolate chamber
+  instruments" (they land in the residual `other`; see
+  `gt.URMP_INSTRUMENT_TO_STEM`). Rendered as a small table under the results.
+
+## GT and instrument matching
+
+- URMP GT: per-track `Notes_*.txt` (onset / pitch Hz / duration), converted to
+  MIDI pitch, window-shifted by `start_s` (provenance.json), instrument label =
+  MT3 group via `gt.URMP_INSTRUMENT_TO_MT3_GROUP` — **justified line by line**
+  in `bench/gt.py` (vn→violin, va→viola, vc→cello, db→contrabass, fl→flutes,
+  ob→oboe, cl→clarinet, sax→soprano_and_alto_sax, bn→bassoon, tpt→trumpet,
+  hn→french_horn, tbn→trombone, tba→tuba), validated against
+  `MT3_FULL_PLUS_GROUP_NAMES` by a slow test.
+- MAESTRO GT: official MIDI via pretty_midi; GM program → MT3 group table in
+  `bench/gt.py` (range-justified).
+- For a `stem` input, the GT is restricted to the instruments that stem is
+  expected to carry (URMP: all → `other`, so the full GT).
+
+## Methodology
+
+- Metrics: `mir_eval.transcription`, **MuScriptor protocol** (arXiv 2607.08168)
+  — onset F1 (±50 ms), offset F1 (max(50 ms, 0.2 × ref duration)), frame F1
+  (62.5 ms frames, pitch-level), multi F1 (onset + pitch + offset + instrument
+  group match). mir_eval's own defaults implement the protocol.
+- `basic-pitch-onnx` has no instrument identity: its multi F1 is **N/A**.
+- Aggregation: per-cell F1, then mean / median / **N** per (model, input,
+  conditioning), overall AND per dataset — the table prints N per dataset
+  explicitly (URMP N=12, MAESTRO N=10).
+- Per-cell results cached under `.workspace/bench/results/transcription/`
+  (variant `<input>-<cond>`); rerun resumes.
+
+## Results
+
+<!-- BENCH-RESULTS:START -->
+
+Auto-generated from `.workspace/bench/aggregates/` — do not edit by hand.
+
+<!-- BENCH-RESULTS:END -->
+
+## Caveats
+
+- **(a)** The effective URMP corpus is the YourMT3-prepared 16 kHz re-release
+  (Zenodo record CC BY 4.0, md5-pinned), not the original 12.5 GB package
+  (which states no license) — see "Dataset source and license" above.
+- **(b)** URMP oracle stems are **real separately-recorded performances, not
+  separator outputs**: the mix-vs-oracle-stem comparison measures the
+  reachable ceiling of "stem input helps transcription", NOT what the app
+  pipeline achieves. What the app pipeline actually achieves on URMP is the
+  app-separator mini-check (SDR of the `other` stem vs the oracle stems)
+  below the results table.
+
+## Reading guide
+
+- **H1** — stems help the weak model: `basic-pitch-onnx` mix vs oracle stem
+  **on URMP** (per-instrument stem cells; on MAESTRO the stem is a separated
+  piano, so it only measures the separation artefact there).
+- **H2** — does the strong model need stems: `muscriptor-medium` mix vs stem
+  on URMP.
+- **H3** — does conditioning survive the inferred mapping: `off` vs `on`
+  within each input on URMP (per-instrument MT3 group on stem inputs); MAESTRO
+  `mix+on` with GT keyboard groups is the control upper bound.
+
+## Runbook
+
+```bash
+# prerequisites
+uv run python scripts/download_eval_data.py --dataset urmp          # CC BY 4.0 record, md5-pinned
+uv run python scripts/download_eval_data.py --dataset maestro --with-midi
+just download-msst-checkpoints
+export HF_TOKEN=...                                    # gated MuScriptor repo
+
+# run (user-side, heavy; URMP stems are separated once per excerpt, cached)
+just bench-transcription
+just bench-transcription -- --models muscriptor-medium
+```
+
+Estimated cost (M4, C2c matrix): 296 cells total, half of them MuScriptor
+medium (148 cells) — at ~30–90 s per 60 s excerpt on MPS that is **~1.5–4 h**
+for MuScriptor medium; Basic Pitch ONNX (148 cells) ≈ RTF 0.05–0.2, minutes.
+Plus the app-separator mini-check: 3 one-off 6-stem separations of URMP mixes
+(~1–5 min each). **Validate this cost before launching** — if too slow,
+`--excerpts urmp` subsets or a model subset (`--models basic-pitch-onnx`)
+keep the cache warm for a later full run.

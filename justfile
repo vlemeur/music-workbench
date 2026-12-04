@@ -52,8 +52,25 @@ bench-separation *ARGS="":
 # Benchmark chord-detection backends (Madmom, ChordMini, ...) on one audio file.
 #   just bench-chords song.wav                          # all backends
 #   just bench-chords song.wav --backend madmom --backend chordmini
+# Mission C2 decision matrix (CSR via mir_eval.chord over the manifest, GT =
+# MAESTRO MIDI-derived chords; "other" stem reused from the C1 cache):
+#   just bench-chords --manifest
 bench-chords *ARGS="":
     uv run python -u scripts/bench_chords.py {{ARGS}}
+
+# Transcription bench matrix (mission C2): {mix, stem} x {conditioning off, on}
+# x {basic-pitch-onnx, muscriptor-medium} over the manifest excerpts with a MIDI
+# GT (MAESTRO; MoisesDB has none -> N/A-GT). The "stem" input reuses the C1
+# bs_roformer_6stem cache. Per-cell results cached under .workspace/bench (rerun
+# resumes); refreshes the results table of docs/bench/transcription.md.
+# Heavy — user-run only. Needs:
+#   uv run python scripts/download_eval_data.py --dataset maestro --with-midi
+#   just bench-separation -- --models bs_roformer_6stem   # C1 stem cache
+#   HF_TOKEN set in the env (gated MuScriptor repo; basic-pitch-onnx needs none)
+#   just bench-transcription
+#   just bench-transcription -- --models muscriptor-medium
+bench-transcription *ARGS="":
+    uv run python -u scripts/bench_transcription.py {{ARGS}}
 
 # Check code style and formatting (without applying fixes)
 lint:

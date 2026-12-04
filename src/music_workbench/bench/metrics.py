@@ -77,3 +77,146 @@ def aggregate(values: list[float]) -> dict[str, Any]:
         "n": len(finite),
         "n_total": len(values),
     }
+
+
+# ---------------------------------------------------------------------------
+# Transcription metrics — mir_eval.transcription, MuScriptor protocol
+# (arXiv:2607.08168). mir_eval's defaults already implement the protocol:
+# onset tolerance +/-50 ms; offset tolerance max(50 ms, 0.2 x ref duration).
+# Notes are (n, 2) [onset, offset] intervals + (n,) pitches + optional
+# (n,) instruments (used only for the multi-F1).
+# ---------------------------------------------------------------------------
+
+ONSET_TOLERANCE_S = 0.050
+OFFSET_RATIO = 0.2
+OFFSET_MIN_TOLERANCE_S = 0.050
+FRAME_DT_S = 0.0625  # 62.5 ms frames (MuScriptor frame-wise evaluation)
+
+
+def _note_columns(
+    notes: list[Any],
+) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
+    """Split note objects into (intervals (n,2), pitches (n,), instruments or None)."""
+    intervals = np.array([[n.onset, n.offset] for n in notes], dtype=np.float64).reshape(-1, 2)
+    pitches = np.array([n.pitch for n in notes], dtype=np.int64)
+    instruments = None
+    first_inst = getattr(notes[0], "instrument", None) if notes else None
+    # "unknown" (Basic Pitch has no instrument identity) counts as no label
+    if first_inst is not None and first_inst != "unknown":
+        instruments = np.array([n.instrument for n in notes], dtype=object)
+    return intervals, pitches, instruments
+
+
+def transcription_f1(ref_notes: list[Any], est_notes: list[Any]) -> dict[str, float]:
+    """Onset / offset / frame / multi F1 via mir_eval.transcription.
+
+    multi-F1 additionally requires the instrument label to match; it is NaN
+    when either side carries no instrument labels (Basic Pitch case,
+    documented in docs/bench/transcription.md).
+    """
+    import mir_eval.transcription as mt
+
+    ref_iv, ref_pitch, ref_inst = _note_columns(ref_notes)
+    est_iv, est_pitch, est_inst = _note_columns(est_notes)
+    if len(ref_notes) == 0 or len(est_notes) == 0:
+        return {"onset_f1": 0.0, "offset_f1": 0.0, "frame_f1": 0.0, "multi_f1": float("nan")}
+
+    onset_p, onset_r, _ = mt.onset_precision_recall_f1(
+        ref_iv, est_iv, onset_tolerance=ONSET_TOLERANCE_S
+    )
+    offset_p, offset_r, _ = mt.offset_precision_recall_f1(
+        ref_iv,
+        est_iv,
+        offset_ratio=OFFSET_RATIO,
+        offset_min_tolerance=OFFSET_MIN_TOLERANCE_S,
+    )
+    matches = mt.match_notes(
+        ref_iv,
+        ref_pitch,
+        est_iv,
+        est_pitch,
+        onset_tolerance=ONSET_TOLERANCE_S,
+        offset_ratio=OFFSET_RATIO,
+        offset_min_tolerance=OFFSET_MIN_TOLERANCE_S,
+    )
+    multi_f1 = float("nan")
+    if ref_inst is not None and est_inst is not None:
+        multi_matches = sum(1 for i, j in matches if ref_inst[i] == est_inst[j])
+        multi_p = multi_matches / len(est_notes)
+        multi_r = multi_matches / len(ref_notes)
+        multi_f1 = 2 * multi_p * multi_r / (multi_p + multi_r) if (multi_p + multi_r) else 0.0
+    return {
+        "onset_f1": _f1(onset_p, onset_r),
+        "offset_f1": _f1(offset_p, offset_r),
+        "frame_f1": _frame_f1(ref_iv, ref_pitch, est_iv, est_pitch),
+        "multi_f1": float(multi_f1),
+    }
+
+
+def _f1(precision: float, recall: float) -> float:
+    return float(2 * precision * recall / (precision + recall)) if (precision + recall) else 0.0
+
+
+def _frame_f1(
+    ref_iv: np.ndarray, ref_pitch: np.ndarray, est_iv: np.ndarray, est_pitch: np.ndarray
+) -> float:
+    """Frame-wise pitch F1 at 62.5 ms resolution (MuScriptor protocol)."""
+    duration = float(max(ref_iv.max(initial=0.0), est_iv.max(initial=0.0)))
+    n_frames = max(1, int(np.ceil(duration / FRAME_DT_S)))
+    ref_mat = np.zeros((n_frames, 128), dtype=bool)
+    est_mat = np.zeros((n_frames, 128), dtype=bool)
+    for mat, iv, pitch in ((ref_mat, ref_iv, ref_pitch), (est_mat, est_iv, est_pitch)):
+        for (onset, offset), p in zip(iv, pitch, strict=True):
+            i0 = int(onset / FRAME_DT_S)
+            i1 = max(i0 + 1, int(np.ceil(offset / FRAME_DT_S)))
+            mat[i0 : min(i1, n_frames), int(p)] = True
+    inter = int(np.logical_and(ref_mat, est_mat).sum())
+    if inter == 0:
+        return 0.0
+    p = inter / max(int(est_mat.sum()), 1)
+    r = inter / max(int(ref_mat.sum()), 1)
+    return float(2 * p * r / (p + r))
+
+
+# ---------------------------------------------------------------------------
+# Chord symbol recall — mir_eval.chord, standard segment-majority sampling
+# (util.merge_labeled_intervals + duration weighting, as in mir_eval.chord).
+# CSR Exact = full-label equality; MajMin / Mirex come from mc.evaluate.
+# ---------------------------------------------------------------------------
+
+
+def chord_csr(
+    ref_intervals: np.ndarray,
+    ref_labels: list[str],
+    est_intervals: np.ndarray,
+    est_labels: list[str],
+) -> dict[str, float]:
+    """CSR Exact / MajMin / Mirex, all sampled identically by mir_eval."""
+    import mir_eval.chord as mc
+    from mir_eval import util as m_util
+
+    ref_intervals = np.asarray(ref_intervals, dtype=np.float64).reshape(-1, 2)
+    est_intervals = np.asarray(est_intervals, dtype=np.float64).reshape(-1, 2)
+    out = mc.evaluate(ref_intervals, list(ref_labels), est_intervals, list(est_labels))
+    # Exact CSR reuses mir_eval's own sampling: adjust est to the ref span,
+    # merge labeled intervals (segment-majority), weight by duration.
+    est_iv, est_lab = m_util.adjust_intervals(
+        est_intervals,
+        list(est_labels),
+        ref_intervals.min(),
+        ref_intervals.max(),
+        mc.NO_CHORD,
+        mc.NO_CHORD,
+    )
+    intervals, merged_ref, merged_est = m_util.merge_labeled_intervals(
+        ref_intervals, list(ref_labels), est_iv, est_lab
+    )
+    durations = m_util.intervals_to_durations(intervals)
+    exact = mc.weighted_accuracy(
+        np.array([r == e for r, e in zip(merged_ref, merged_est, strict=True)]), durations
+    )
+    return {
+        "csr_exact": float(exact),
+        "csr_majmin": float(out["majmin"]),
+        "csr_mirex": float(out["mirex"]),
+    }
