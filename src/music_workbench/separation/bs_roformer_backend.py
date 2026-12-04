@@ -32,6 +32,8 @@ from music_workbench.separation.msst_forward import (
 BS_ROFORMER_MODELS: tuple[str, ...] = (
     "bs_roformer_4stem_musdb18",  # 4 stems: bass, drums, other, vocals (MIT, MSST release v1.0.12)
     "mvsep_bs_roformer_6stem",  # 6 stems: vocals, bass, drums, guitar, piano, other (MVSep)
+    "mvsep_mega_53stem",  # 53 stems incl. "keys" (MIT, MSST release v1.0.21, ~1.3 GB)
+    "mel_band_roformer_4stem_musdb",  # 4 stems: bass, drums, other, vocals (MIT, MSST v1.0.11)
 )
 
 # Best model on the MoisesDB 60 s bench (see README): highest vocals SDR and by
@@ -39,9 +41,67 @@ BS_ROFORMER_MODELS: tuple[str, ...] = (
 DEFAULT_BS_ROFORMER_MODEL: str = "mvsep_bs_roformer_6stem"
 
 # Stem names per checkpoint, used by the UI before any file exists.
+# mvsep_mega_53stem: training.instruments of mvsep_mega_model_bs_roformer_53_stems.yaml
+# (MSST release v1.0.21), order kept.
 BS_ROFORMER_STEMS: dict[str, list[str]] = {
     "bs_roformer_4stem_musdb18": ["bass", "drums", "other", "vocals"],
     "mvsep_bs_roformer_6stem": ["vocals", "bass", "drums", "guitar", "piano", "other"],
+    "mvsep_mega_53stem": [
+        "accordion",
+        "acoustic-guitar",
+        "back-vocal",
+        "banjo",
+        "bass",
+        "bassoon",
+        "bells",
+        "bowed_strings",
+        "brass",
+        "cello",
+        "clarinet",
+        "congas",
+        "digital-piano",
+        "dobro",
+        "double-bass",
+        "drums",
+        "electric-guitar",
+        "flute",
+        "french-horn",
+        "glockenspiel",
+        "guitar",
+        "harmonica",
+        "harp",
+        "harpsichord",
+        "hh",
+        "keys",
+        "kick",
+        "lead-vocal",
+        "mandolin",
+        "marimba",
+        "oboe",
+        "organ",
+        "percussion",
+        "piano",
+        "saxophone",
+        "sitar",
+        "snare",
+        "strings",
+        "synth",
+        "tambourine",
+        "timpani",
+        "toms",
+        "triangle",
+        "trombone",
+        "trumpet",
+        "tuba",
+        "ukulele",
+        "viola",
+        "violin",
+        "vocal",
+        "wind",
+        "wind-chimes",
+        "woodwind",
+    ],
+    "mel_band_roformer_4stem_musdb": ["bass", "drums", "other", "vocals"],
 }
 
 

@@ -19,6 +19,14 @@ git-ignored ``.cache/msst/models/`` directory.
   ZFTurbo/Music-Source-Separation-Training issue #248). The registry therefore
   points at a content-pinned mirror (sha256-verified by the download script)
   and the download still requires an explicit ``--accept-unknown-license``.
+
+- ``mvsep_mega_53stem``: "MVSep Mega 53 stems" (53 output stems, incl. a
+  dedicated ``keys`` stem), official MSST release v1.0.21 assets
+  (``mvsep_mega_model_bs_roformer_53_stems_v1.ckpt`` + yaml). Same BS-RoFormer
+  architecture, so the vendored forward runs it unchanged. License: MIT, like
+  the whole MSST repository. ~1.3 GB. GitHub release assets publish no sha256
+  oid, so the entry is size-pinned and the download script records the sha256
+  sidecar after transfer (same policy as the other entries).
 """
 
 from __future__ import annotations
@@ -54,6 +62,12 @@ class CheckpointSpec:
     # downloads. Used by scripts/download_msst_checkpoints.py to verify bytes.
     ckpt_sha256: str | None = None
     ckpt_size: int | None = None
+    # Official release served as a split zip (part.001 + part.002): the
+    # downloader fetches every part, joins them and extracts the inner .ckpt.
+    ckpt_url_parts: tuple[str, ...] | None = None
+    # Size of the joined split-zip archive (used to recognize an already-joined
+    # archive on disk); ckpt_size is the size of the EXTRACTED .ckpt.
+    ckpt_archive_size: int | None = None
     config_sha256: str | None = None
     config_size: int | None = None
 
@@ -116,6 +130,69 @@ CHECKPOINTS: dict[str, CheckpointSpec] = {
         ckpt_size=699_412_152,
         config_sha256="f9fada9f94e5ba2d2e4600196299459294bc5f532b314c209cc156ac63e4329b",
         config_size=4613,
+    ),
+    "mvsep_mega_53stem": CheckpointSpec(
+        spec_id="mvsep_mega_53stem",
+        arch="bs_roformer",
+        num_stems=53,
+        ckpt_url=(
+            f"{MSST_REPO}/releases/download/v1.0.21/mvsep_mega_model_bs_roformer_53_stems_v1.ckpt"
+        ),
+        config_url=(
+            f"{MSST_REPO}/releases/download/v1.0.21/mvsep_mega_model_bs_roformer_53_stems.yaml"
+        ),
+        ckpt_filename="mvsep_mega_model_bs_roformer_53_stems_v1.ckpt",
+        config_filename="mvsep_mega_model_bs_roformer_53_stems.yaml",
+        license="MIT",
+        license_url=MSST_LICENSE_URL,
+        provenance=(
+            "Official MSST release v1.0.21 'MVSep Mega 53 Stems model' "
+            "(https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.21), "
+            "the model served by MVSep as 'mega' (https://mvsep.com), one pass, 53 stems "
+            "(training.instruments of the shipped yaml, incl. 'keys'). Released under the "
+            "MIT license of the MSST repository. GitHub release assets publish no sha256 "
+            "oid: the entry is size-pinned and the downloader writes a sha256 sidecar."
+        ),
+        ckpt_sha256=None,  # no published oid for GitHub release assets; size-pinned
+        ckpt_size=1_368_919_887,
+        config_sha256="7e198062a251587088adb91215a4f44ab59e67bd62fcc805cf54d6e7dfc51103",
+        config_size=4184,
+    ),
+    "mel_band_roformer_4stem_musdb": CheckpointSpec(
+        spec_id="mel_band_roformer_4stem_musdb",
+        arch="mel_band_roformer",
+        num_stems=4,
+        # Mel-Band RoFormer 4-stem MUSDB (ep_5, SDR 8.9443), official MSST
+        # release v1.0.11. The weight file is distributed as a split zip
+        # (ckpt_url_parts); the config is a plain yaml asset.
+        ckpt_url=None,
+        ckpt_url_parts=(
+            f"{MSST_REPO}/releases/download/v1.0.11/model_mel_band_roformer_ep_5_sdr_8.9443.zip.001",
+            f"{MSST_REPO}/releases/download/v1.0.11/model_mel_band_roformer_ep_5_sdr_8.9443.zip.002",
+        ),
+        config_url=(
+            f"{MSST_REPO}/releases/download/v1.0.11/"
+            "model_mel_band_roformer_ep_5_sdr_8.9443_config_mel_384_8_4_485100_big_fft_4096_skip_connect.yaml"
+        ),
+        ckpt_filename="model_mel_band_roformer_ep_5_sdr_8.9443.ckpt",
+        config_filename=(
+            "model_mel_band_roformer_ep_5_sdr_8.9443"
+            "_config_mel_384_8_4_485100_big_fft_4096_skip_connect.yaml"
+        ),
+        license="MIT",
+        license_url=MSST_LICENSE_URL,
+        provenance=(
+            "Official MSST release v1.0.11 asset (Mel-Band RoFormer 4-stem MUSDB18-HQ, "
+            "training.instruments: drums/bass/other/vocals, num_stems: 4), MIT license of "
+            "the MSST repository. Weight file published as split zip (2 parts, ~3.5 GB "
+            "total); no sha256 oid published for release assets -> size-pinned, sha256 "
+            "sidecar written after the parts are concatenated."
+        ),
+        ckpt_sha256=None,
+        ckpt_size=3_764_045_764,  # extracted .ckpt (the joined zip is 3_495_483_322)
+        ckpt_archive_size=2_097_152_000 + 1_398_331_322,
+        config_sha256=None,
+        config_size=4080,
     ),
 }
 

@@ -160,14 +160,63 @@ def fetch_spec(
 
     ckpt_url = six_stem_url or spec.ckpt_url
     config_url = six_stem_config_url or spec.config_url
-    if ckpt_url is None or config_url is None:
+    if ckpt_url is None and spec.ckpt_url_parts is None:
         raise RuntimeError(
             f"Both a checkpoint URL and a config URL are required for {spec.spec_id}."
         )
+    if config_url is None:
+        raise RuntimeError(f"A config URL is required for {spec.spec_id}.")
 
     print(f"[{spec.spec_id}] license: {spec.license} ({spec.license_url or 'no license URL'})")
     print(f"[{spec.spec_id}] provenance: {spec.provenance}")
-    ckpt_path = download(ckpt_url, dest_dir / spec.ckpt_filename)
+    if spec.ckpt_url_parts is not None:
+        import zipfile
+
+        ckpt_path = dest_dir / spec.ckpt_filename
+        # A previously mis-joined split zip has the right size but a PK
+        # signature: reuse it directly as the joined archive (no re-download).
+        joined = dest_dir / (spec.ckpt_filename + ".zip")
+        archive_size = spec.ckpt_archive_size or spec.ckpt_size
+        reusable_zip = False
+        if ckpt_path.exists() and archive_size == ckpt_path.stat().st_size:
+            with ckpt_path.open("rb") as handle:
+                reusable_zip = handle.read(4) == b"PK\x03\x04"
+        complete = (
+            ckpt_path.exists() and spec.ckpt_size == ckpt_path.stat().st_size and not reusable_zip
+        )
+        if not complete:
+            # The parts are a split zip archive CONTAINING the .ckpt: join the
+            # parts (or reuse an already-joined zip), then extract the inner
+            # checkpoint file.
+            if reusable_zip:
+                print(f"  reusing already-joined archive {ckpt_path.name} (no re-download)")
+                joined = ckpt_path
+            else:
+                parts = [
+                    download(part_url, dest_dir / part_url.rsplit("/", 1)[1])
+                    for part_url in spec.ckpt_url_parts
+                ]
+                print(f"  joining {len(parts)} split-zip parts -> {joined.name}")
+                with joined.open("wb") as out:
+                    for part in parts:
+                        with part.open("rb") as handle:
+                            while chunk := handle.read(1 << 22):
+                                out.write(chunk)
+                for part in parts:
+                    part.unlink()
+            with zipfile.ZipFile(joined) as archive:
+                member = next(n for n in archive.namelist() if n.endswith(".ckpt"))
+                print(f"  extracting {member} -> {ckpt_path.name}")
+                tmp = ckpt_path.with_suffix(".ckpt.tmp")
+                with archive.open(member) as src, tmp.open("wb") as dst:
+                    while chunk := src.read(1 << 22):
+                        dst.write(chunk)
+                tmp.replace(ckpt_path)
+            if joined != ckpt_path:
+                joined.unlink()
+    else:
+        assert ckpt_url is not None
+        ckpt_path = download(ckpt_url, dest_dir / spec.ckpt_filename)
     config_path = download(config_url, dest_dir / spec.config_filename)
     verify_file(ckpt_path, spec.ckpt_sha256, spec.ckpt_size, f"[{spec.spec_id}] checkpoint")
     verify_file(config_path, spec.config_sha256, spec.config_size, f"[{spec.spec_id}] config")
@@ -178,9 +227,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--only",
-        choices=("4stem", "6stem", "both"),
-        default="both",
-        help="Which checkpoint to fetch (default: both).",
+        choices=("4stem", "6stem", "mega53", "melband", "all"),
+        default="all",
+        help="Which checkpoint to fetch (default: all).",
     )
     parser.add_argument(
         "--dest",
@@ -210,6 +259,10 @@ def main() -> None:
         wanted = [CHECKPOINTS["bs_roformer_4stem_musdb18"]]
     elif args.only == "6stem":
         wanted = [CHECKPOINTS["mvsep_bs_roformer_6stem"]]
+    elif args.only == "mega53":
+        wanted = [CHECKPOINTS["mvsep_mega_53stem"]]
+    elif args.only == "melband":
+        wanted = [CHECKPOINTS["mel_band_roformer_4stem_musdb"]]
 
     args.dest.mkdir(parents=True, exist_ok=True)
     (args.dest / ".gitkeep").touch(exist_ok=True)

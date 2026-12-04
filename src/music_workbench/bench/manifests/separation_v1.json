@@ -1,0 +1,164 @@
+{
+  "manifest_version": 1,
+  "task": "separation",
+  "excerpt_seconds": 60,
+  "start": "middle",
+  "selection": {
+    "seed": 20240517,
+    "moisesdb": {
+      "source": "MoisesDB v0.1 archive, https://music.ai/research/ (license CC BY-NC-SA 4.0, local eval only, audio never committed)",
+      "pool": "local user selection from the extracted MoisesDB v0.1 archive: 12 tracks passing the density criterion (>= 5 active stems, RMS >= -60 dBFS on the 60 s window); the original canonical draw (seed 20240517 over the 88 official benchmark track ids of wearemusicai/moisesdb benchmark/oracle6.csv) is documented for reference but requires the signed archive link to fetch",
+      "count": 12,
+      "min_active_stems": 5,
+      "active_stem_rms_dbfs_threshold": -60.0,
+      "density_rule": "a stem counts as active on the 60 s window if its RMS >= -60 dBFS; a track with fewer than min_active_stems active stems is rejected and replaced by the next id of the same seeded stream (checked at excerpt time by scripts/download_eval_data.py)"
+    },
+    "maestro": {
+      "source": "MAESTRO v3.0.0, https://magenta.tensorflow.org/datasets/maestro (license CC BY-NC-SA 4.0, local eval only, audio never committed); piano solo control set",
+      "pool": "maestro-v3.0.0.json entries with split=test and 120 s <= duration <= 600 s, sorted by audio_filename, sampled with random.Random(20240517)",
+      "count": 10
+    }
+  },
+  "excerpts": [
+    {
+      "id": "moisesdb/02ee37da-eea3-42b4-83bf-ab7f243afa13",
+      "dataset": "moisesdb",
+      "source_id": "02ee37da-eea3-42b4-83bf-ab7f243afa13"
+    },
+    {
+      "id": "moisesdb/046ab651-a333-46e1-9d27-ab14ee036c42",
+      "dataset": "moisesdb",
+      "source_id": "046ab651-a333-46e1-9d27-ab14ee036c42"
+    },
+    {
+      "id": "moisesdb/0e0d57cd-8662-4091-86d4-ed3e35d04ef6",
+      "dataset": "moisesdb",
+      "source_id": "0e0d57cd-8662-4091-86d4-ed3e35d04ef6"
+    },
+    {
+      "id": "moisesdb/13f233aa-a2e5-4683-8533-2f1e344b55b4",
+      "dataset": "moisesdb",
+      "source_id": "13f233aa-a2e5-4683-8533-2f1e344b55b4"
+    },
+    {
+      "id": "moisesdb/2dc237cd-1637-46f0-8f58-ca68dc6f6031",
+      "dataset": "moisesdb",
+      "source_id": "2dc237cd-1637-46f0-8f58-ca68dc6f6031"
+    },
+    {
+      "id": "moisesdb/334ed0e5-1761-4ee9-9d39-a555eb9b64a0",
+      "dataset": "moisesdb",
+      "source_id": "334ed0e5-1761-4ee9-9d39-a555eb9b64a0"
+    },
+    {
+      "id": "moisesdb/390b4fea-92be-4fe3-9576-86529f80b4ae",
+      "dataset": "moisesdb",
+      "source_id": "390b4fea-92be-4fe3-9576-86529f80b4ae"
+    },
+    {
+      "id": "moisesdb/3a047d1a-f56d-4bf4-9910-f4f77206e53d",
+      "dataset": "moisesdb",
+      "source_id": "3a047d1a-f56d-4bf4-9910-f4f77206e53d"
+    },
+    {
+      "id": "moisesdb/3a6023c3-4cd8-46c0-a376-d353743648a9",
+      "dataset": "moisesdb",
+      "source_id": "3a6023c3-4cd8-46c0-a376-d353743648a9"
+    },
+    {
+      "id": "moisesdb/8f36f17f-c033-4c1b-a793-80dce43d507b",
+      "dataset": "moisesdb",
+      "source_id": "8f36f17f-c033-4c1b-a793-80dce43d507b"
+    },
+    {
+      "id": "moisesdb/9f581867-9f63-4ec4-8a43-e62c3c4230a6",
+      "dataset": "moisesdb",
+      "source_id": "9f581867-9f63-4ec4-8a43-e62c3c4230a6"
+    },
+    {
+      "id": "moisesdb/cda46831-26d1-4dd8-ac50-6004d27d45dd",
+      "dataset": "moisesdb",
+      "source_id": "cda46831-26d1-4dd8-ac50-6004d27d45dd"
+    },
+    {
+      "id": "maestro/2008/MIDI-Unprocessed_05_R1_2008_01-04_ORIG_MID--AUDIO_05_R1_2008_wav--2.wav",
+      "dataset": "maestro",
+      "source_id": "2008/MIDI-Unprocessed_05_R1_2008_01-04_ORIG_MID--AUDIO_05_R1_2008_wav--2.wav",
+      "composer": "Ludwig van Beethoven",
+      "title": "Sonata No. 16 in G Major, Op. 31 No. 1, First Movement",
+      "duration_s": 284
+    },
+    {
+      "id": "maestro/2008/MIDI-Unprocessed_08_R1_2008_01-05_ORIG_MID--AUDIO_08_R1_2008_wav--2.wav",
+      "dataset": "maestro",
+      "source_id": "2008/MIDI-Unprocessed_08_R1_2008_01-05_ORIG_MID--AUDIO_08_R1_2008_wav--2.wav",
+      "composer": "Wolfgang Amadeus Mozart",
+      "title": "Sonata in B-flat Major, K 333, First Movement",
+      "duration_s": 299
+    },
+    {
+      "id": "maestro/2008/MIDI-Unprocessed_09_R2_2008_01-05_ORIG_MID--AUDIO_09_R2_2008_wav--3.wav",
+      "dataset": "maestro",
+      "source_id": "2008/MIDI-Unprocessed_09_R2_2008_01-05_ORIG_MID--AUDIO_09_R2_2008_wav--3.wav",
+      "composer": "Frederic Chopin",
+      "title": "Polonaise Op. 26 in E-flat Minor",
+      "duration_s": 424
+    },
+    {
+      "id": "maestro/2008/MIDI-Unprocessed_17_R1_2008_01-04_ORIG_MID--AUDIO_17_R1_2008_wav--3.wav",
+      "dataset": "maestro",
+      "source_id": "2008/MIDI-Unprocessed_17_R1_2008_01-04_ORIG_MID--AUDIO_17_R1_2008_wav--3.wav",
+      "composer": "Franz Liszt",
+      "title": "Concert Etude Waldesrauschen",
+      "duration_s": 228
+    },
+    {
+      "id": "maestro/2009/MIDI-Unprocessed_03_R1_2009_03-08_ORIG_MID--AUDIO_03_R1_2009_03_R1_2009_03_WAV.wav",
+      "dataset": "maestro",
+      "source_id": "2009/MIDI-Unprocessed_03_R1_2009_03-08_ORIG_MID--AUDIO_03_R1_2009_03_R1_2009_03_WAV.wav",
+      "composer": "Franz Schubert",
+      "title": "Valse-Caprice No. 6 from Soirees de Vienne",
+      "duration_s": 442
+    },
+    {
+      "id": "maestro/2009/MIDI-Unprocessed_08_R1_2009_01-04_ORIG_MID--AUDIO_08_R1_2009_08_R1_2009_04_WAV.wav",
+      "dataset": "maestro",
+      "source_id": "2009/MIDI-Unprocessed_08_R1_2009_01-04_ORIG_MID--AUDIO_08_R1_2009_08_R1_2009_04_WAV.wav",
+      "composer": "Franz Schubert",
+      "title": "Erlkoenig",
+      "duration_s": 275
+    },
+    {
+      "id": "maestro/2011/MIDI-Unprocessed_23_R3_2011_MID--AUDIO_R3-D8_04_Track04_wav.wav",
+      "dataset": "maestro",
+      "source_id": "2011/MIDI-Unprocessed_23_R3_2011_MID--AUDIO_R3-D8_04_Track04_wav.wav",
+      "composer": "Robert Schumann",
+      "title": "Romances Op. 28, Nos. 2 and 3",
+      "duration_s": 439
+    },
+    {
+      "id": "maestro/2013/ORIG-MIDI_01_7_6_13_Group__MID--AUDIO_04_R1_2013_wav--1.wav",
+      "dataset": "maestro",
+      "source_id": "2013/ORIG-MIDI_01_7_6_13_Group__MID--AUDIO_04_R1_2013_wav--1.wav",
+      "composer": "Johann Sebastian Bach",
+      "title": "Prelude and Fugue in A-flat Major, WTC I, BWV 862",
+      "duration_s": 208
+    },
+    {
+      "id": "maestro/2015/MIDI-Unprocessed_R1_D1-1-8_mid--AUDIO-from_mp3_04_R1_2015_wav--2.wav",
+      "dataset": "maestro",
+      "source_id": "2015/MIDI-Unprocessed_R1_D1-1-8_mid--AUDIO-from_mp3_04_R1_2015_wav--2.wav",
+      "composer": "Joseph Haydn",
+      "title": "Sonata in E flat Major, Hob. XVI: 49, I. Allegro",
+      "duration_s": 299
+    },
+    {
+      "id": "maestro/2017/MIDI-Unprocessed_053_PIANO053_MID--AUDIO-split_07-06-17_Piano-e_3-04_wav--1.wav",
+      "dataset": "maestro",
+      "source_id": "2017/MIDI-Unprocessed_053_PIANO053_MID--AUDIO-split_07-06-17_Piano-e_3-04_wav--1.wav",
+      "composer": "Johann Sebastian Bach",
+      "title": "Prelude and Fugue in D Major, WTC I, BWV 850",
+      "duration_s": 209
+    }
+  ]
+}

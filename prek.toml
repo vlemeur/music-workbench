@@ -15,9 +15,6 @@ rev = "v6.0.0"
 
 [[repos.hooks]]
 id = "check-added-large-files"
-# The persisted bench excerpt (bench/moisesdb_excerpt/*.flac, lossless audio
-# used as benchmark input + ground truth) is intentionally committed.
-exclude = "^bench/moisesdb_excerpt/"
 
 [[repos.hooks]]
 id = "check-json"

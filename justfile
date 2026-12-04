@@ -36,17 +36,18 @@ download-msst-checkpoints *ARGS="":
 midi-monitor *ARGS="":
     uv run python -u scripts/midi_monitor.py {{ARGS}}
 
-# Benchmark all separation models (Demucs htdemucs/htdemucs_ft/htdemucs_6s +
-# vendored BS-RoFormer 4-stem and 6-stem MVSep) on a persisted 60 s MoisesDB
-# excerpt (bench/moisesdb_excerpt/, FLAC). Reports SDR per stem vs the MoisesDB
-# ground truth (museval, piano SDR highlighted) + wall time / real-time factor.
-# Prints a markdown table and writes docs/bench/bench_stems_moisesdb.json.
-# Needs the BS-RoFormer checkpoints: uv run scripts/download_msst_checkpoints.py
-# --accept-unknown-license
-#   just bench-stems                  # 60 s excerpt, all models, auto device (MPS on macOS)
-#   just bench-stems --seconds 30     # shorter excerpt
-bench-stems *ARGS="":
-    uv run --with museval python -u scripts/bench_stems.py {{ARGS}}
+# Separation bench matrix (mission C1): 6 models (bs_roformer_6stem, demucs_v4, demucs_v4_6s,
+# bs_roformer_4stem_musdb, mel_band_roformer_4stem_musdb, mvsep_mega_53) x the
+# versioned manifest (12 MoisesDB + 10 MAESTRO 60 s
+# excerpts). Prerequisites checked in the script; per-cell results cached under
+# .workspace/bench (rerun resumes); refreshes the results table of
+# docs/bench/separation.md. Heavy — user-run only. Needs:
+#   uv run python scripts/download_eval_data.py     # eval excerpts
+#   just download-msst-checkpoints                  # incl. Mega 53 (v1.0.21)
+#   just bench-separation                           # full matrix
+#   just bench-separation -- --models demucs_v4     # subset
+bench-separation *ARGS="":
+    uv run --with museval python -u scripts/bench_separation.py {{ARGS}}
 
 # Benchmark chord-detection backends (Madmom, ChordMini, ...) on one audio file.
 #   just bench-chords song.wav                          # all backends
