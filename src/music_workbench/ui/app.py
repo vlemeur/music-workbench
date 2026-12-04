@@ -22,6 +22,7 @@ from music_workbench.chords.detection import (
     list_chord_detection_backends,
 )
 from music_workbench.chords.inspection import (
+    ChordSegment,
     extract_wav_clip_bytes,
     load_waveform_for_plot,
     predict_chords_for_stem,
@@ -61,9 +62,10 @@ from music_workbench.separation.workspace import list_stems_wav, read_stems, run
 from music_workbench.ui.theme import inject_ui_tweaks, render_theme_toggle
 
 if TYPE_CHECKING:
+    from music_workbench.score.model import ScoreResult
     from music_workbench.transcription.models import TranscriptionResult
 
-APP_TITLE: str = "🎵 Music Workbench"
+APP_TITLE: str = "Music Workbench"
 
 WORK_DIR: Path = Path(".workspace")
 UPLOAD_DIR: Path = WORK_DIR / "uploads"
@@ -689,7 +691,7 @@ def _render_sidebar() -> tuple[str, str, str, str]:
             _render_live_harmony_sidebar_controls()
             st.markdown("---")
 
-        if st.button("🧹 Clear workspace"):
+        if st.button("Clear workspace"):
             clear_workspace(WORK_DIR)
             st.session_state[SESSION_KEY_STEMS_DIR] = None
             st.success("Workspace cleared.")
@@ -820,10 +822,13 @@ def _build_chords_waveform_figure(times_s, mono, segments, config: ChordsPlotCon
             )
         )
 
+    # No y-axis. The side margins match the native audio player's control insets
+    # (play button ~44px left, time + volume ~132px right in Chrome/Safari), so the
+    # playable track below spans exactly the curve's visible width.
     fig.update_layout(
-        margin={"l": 10, "r": 10, "t": 40, "b": 10},
+        margin={"l": 44, "r": 132, "t": 40, "b": 20},
         xaxis_title="Time (s)",
-        yaxis_title="Amplitude",
+        yaxis={"visible": False},
         hovermode="x",
         legend={
             "orientation": "h",
@@ -858,7 +863,8 @@ def _render_stem_waveform_preview(wav_path: Path, key: str) -> None:
     )
     fig.update_layout(
         height=110,
-        margin={"l": 0, "r": 0, "t": 0, "b": 0},
+        # Same horizontal insets as the audio player below (see inspector figure).
+        margin={"l": 44, "r": 132, "t": 0, "b": 0},
         xaxis={"visible": False},
         yaxis={"visible": False},
     )
@@ -891,9 +897,9 @@ def _render_stems_block(
     stems_bytes = read_stems(stems_dir=stems_dir, stems=stems)
     zip_bytes = zip_stems(stems_dir=stems_dir, stems=stems)
 
-    with st.expander("⬇️ Downloads", expanded=False):
+    with st.expander("Downloads", expanded=False):
         st.download_button(
-            "⬇️ Download all (ZIP)",
+            "Download all (ZIP)",
             data=zip_bytes,
             file_name=f"{track_name}_stems_{model}.zip",
             mime="application/zip",
@@ -902,7 +908,7 @@ def _render_stems_block(
         for idx, stem in enumerate(stems):
             with cols[idx % len(cols)]:
                 st.download_button(
-                    f"⬇️ {stem}.wav",
+                    f"{stem}.wav",
                     data=stems_bytes[stem],
                     file_name=f"{track_name}_{stem}.wav",
                     mime="audio/wav",
@@ -970,7 +976,7 @@ def _render_split_tab(model: str, backend: str = "demucs") -> None:
 
     track_name = audio_path.stem
 
-    if st.button("🚀 Split track", type="primary"):
+    if st.button("Split track", type="primary"):
         with st.status("Running stem separation…", expanded=True) as status:
             on_progress = _make_progress_ui()
 
@@ -1004,9 +1010,9 @@ def _render_split_tab(model: str, backend: str = "demucs") -> None:
                     )
                 return
 
-            status.update(label="Done ✔", state="complete", expanded=False)
+            status.update(label="Done", state="complete", expanded=False)
 
-        st.success("✅ Split complete!")
+        st.success("Split complete!")
         st.write("**Output folder:**", str(stems_dir))
 
         # Store stems_dir for the Analysis tab.
@@ -1126,47 +1132,59 @@ def _get_plot_config(duration_s: float) -> ChordsPlotConfig:
     return ChordsPlotConfig(start_s=0.0, end_s=max_s)
 
 
-def _render_chords_plot(output_lab: Path, input_wav: Path) -> tuple[float | None, list]:
+def _render_chords_plot(
+    times_s,
+    mono,
+    duration_s: float,
+    output_lab: Path,
+    config: ChordsPlotConfig,
+    lab_offset_s: float = 0.0,
+) -> list:
     """
-    Render the Plotly visualization if chords are available.
+    Render the Plotly waveform (+ chord regions) for the audio inspector.
 
     Parameters
     ----------
+    times_s, mono : numpy.ndarray
+        Preloaded waveform preview.
+    duration_s : float
+        Audio duration in seconds.
     output_lab : Path
-        Chords lab file path.
-    input_wav : Path
-        Selected stem wav path.
+        Chords lab file to overlay.
+    config : ChordsPlotConfig
+        Plot configuration (zoom range).
+    lab_offset_s : float
+        Offset added to lab segment times (zoom start when the lab was predicted
+        on the zoomed clip).
 
     Returns
     -------
-    float or None
-        Audio duration in seconds if the plot was rendered, otherwise None.
+    list
+        Visible chord segments, in full-file time.
     """
-    try:
-        times_s, mono, duration_s = load_waveform_for_plot(input_wav)
-    except FileNotFoundError as exc:
-        st.error(f"File not found: {exc}")
-        return None, []
-    except (OSError, RuntimeError, ValueError) as exc:
-        st.error(f"Error loading data: {exc}")
-        return None, []
-
     segments = read_chords_lab(output_lab) if output_lab.exists() else []
+    if lab_offset_s:
+        segments = [
+            ChordSegment(
+                start_s=seg.start_s + lab_offset_s,
+                end_s=seg.end_s + lab_offset_s,
+                label=seg.label,
+            )
+            for seg in segments
+        ]
     if output_lab.exists() and not segments:
         st.warning(
-            "No chords were detected in this stem. "
-            "This can happen if the stem is silent or contains only drums/bass. "
+            "No chords were detected in this audio. "
+            "This can happen if the audio is silent or contains only drums/bass. "
             "Try selecting a different stem (e.g., 'other' for harmonic instruments)."
         )
 
-    config = _get_plot_config(duration_s=float(duration_s))
     visible_segments = _segments_in_time_range(segments, config.start_s, config.end_s)
     fig = _build_chords_waveform_figure(
         times_s=times_s, mono=mono, segments=segments, config=config
     )
     st.plotly_chart(fig, width="stretch")
-
-    return float(duration_s), visible_segments
+    return visible_segments
 
 
 def _render_playback_controls(input_wav: Path, duration_s: float) -> None:
@@ -1189,23 +1207,6 @@ def _render_playback_controls(input_wav: Path, duration_s: float) -> None:
     visible_range_duration = max(0.0, zoom_end - zoom_start)
     is_full_track = zoom_start <= 0.0 and abs(zoom_end - float(duration_s)) < 0.1
 
-    st.caption(
-        "The visible time range drives both the chart and playback, "
-        "so there is only one selection to manage."
-    )
-
-    col1, col2 = st.columns([3, 1])
-    with col1:
-        if is_full_track:
-            st.caption(f"Current selection: full track ({duration_s:.1f}s)")
-        else:
-            st.caption(
-                f"Current selection: {zoom_start:.1f}s → {zoom_end:.1f}s "
-                f"({visible_range_duration:.1f}s)"
-            )
-    with col2:
-        st.caption("The player updates automatically when the visible range changes.")
-
     if visible_range_duration <= 0.0:
         st.warning("The current selection is empty.")
         return
@@ -1224,7 +1225,6 @@ def _render_playback_controls(input_wav: Path, duration_s: float) -> None:
         st.warning("No playable audio was found in the current selection.")
         return
 
-    st.caption(f"Selection clip: {zoom_start:.1f}s → {zoom_start + clip_duration:.1f}s")
     audio_base64 = base64.b64encode(clip_bytes).decode("ascii")
     player_id = (
         f"audio-player-{int(round(zoom_start * 10))}-"
@@ -1252,6 +1252,14 @@ def _render_playback_controls(input_wav: Path, duration_s: float) -> None:
     </script>
     """
     components.html(player_html, height=80)
+    # Caption below the player so it sits directly under the curve.
+    if is_full_track:
+        st.caption(f"Selection: full track ({duration_s:.1f}s) — player matches the curve above.")
+    else:
+        st.caption(
+            f"Selection: {zoom_start:.1f}s → {zoom_end:.1f}s ({visible_range_duration:.1f}s) "
+            "— player matches the curve above."
+        )
 
 
 def _render_chords_results_expander(output_lab: Path) -> None:
@@ -1278,7 +1286,7 @@ def _render_chords_results_expander(output_lab: Path) -> None:
             return
 
         st.download_button(
-            label="⬇️ Download chords.lab",
+            label="Download chords.lab",
             data=lab_content.encode("utf-8"),
             file_name="chords.lab",
             mime="text/plain",
@@ -1286,21 +1294,53 @@ def _render_chords_results_expander(output_lab: Path) -> None:
         st.code(lab_content, language="text")
 
 
+def _extract_working_clip(input_wav: Path, start_s: float, duration_s: float) -> Path:
+    """
+    Extract the zoom-selected range to a temp wav used by the downstream actions.
+
+    Parameters
+    ----------
+    input_wav : Path
+        Full audio file.
+    start_s : float
+        Range start (seconds).
+    duration_s : float
+        Range duration (seconds).
+
+    Returns
+    -------
+    Path
+        Path of the written clip wav.
+    """
+    from music_workbench.chords.inspection import extract_wav_clip_bytes
+
+    clip_bytes, _clip_duration = extract_wav_clip_bytes(
+        wav_path=input_wav, start_s=start_s, duration_s=duration_s
+    )
+    # Non-hidden name so the clip stays visible in file pickers/uploaders.
+    clip_path = input_wav.parent / f"zoom_clip_{start_s:.1f}_{start_s + duration_s:.1f}.wav"
+    # Only write when the content actually changed: a stable mtime keeps any
+    # downstream cache (keyed on the file) valid across reruns.
+    if not clip_path.exists() or clip_path.stat().st_size != len(clip_bytes):
+        clip_path.write_bytes(clip_bytes)
+    return clip_path
+
+
 def _render_analysis_tab() -> None:
     """
     Render the merged Analysis tab.
 
     One audio source (a stem from the latest split, or an uploaded file) drives
-    the audio inspector, the chords section, the transcription section and the
-    score section.
+    the audio inspector. The zoom range defines the working clip on which the
+    actions (chords, transcription, score) run.
 
     Returns
     -------
     None
     """
     st.caption(
-        "Pick a stem from the latest split (or upload a file), then inspect chords, "
-        "transcribe to MIDI and engrave a score."
+        "Pick a stem from the latest split (or upload a file). Use zoom to select a range: "
+        "the actions below then work on that range."
     )
 
     # --- Source: stems from the latest split, else an uploaded file ---
@@ -1319,9 +1359,7 @@ def _render_analysis_tab() -> None:
         default_index = stem_names.index("other") if "other" in stem_names else 0
         if st.session_state.get(SESSION_KEY_ANALYSIS_STEM) not in stem_names:
             st.session_state[SESSION_KEY_ANALYSIS_STEM] = stem_names[default_index]
-        stem_name = st.selectbox(
-            "Stem", stem_names, index=default_index, key=SESSION_KEY_ANALYSIS_STEM
-        )
+        stem_name = st.selectbox("Stem", stem_names, key=SESSION_KEY_ANALYSIS_STEM)
         input_wav = stems_paths[stem_name]
     else:
         st.info("No separation result yet — upload an audio file to analyze it directly.")
@@ -1340,58 +1378,106 @@ def _render_analysis_tab() -> None:
         stems_dir = input_wav.parent
 
     selected_backend = st.session_state.get(SESSION_KEY_CHORD_BACKEND, "chordmini_chordnet")
-    output_lab = stems_dir / f"chords_{selected_backend}.lab"
 
+    try:
+        times_s, mono, duration_s = load_waveform_for_plot(input_wav)
+    except (FileNotFoundError, OSError, RuntimeError, ValueError) as exc:
+        st.error(f"Error loading audio: {exc}")
+        return
+
+    # --- Audio inspector: full waveform + zoom + synced player ---
     with st.container(border=True):
         st.subheader("Audio inspector")
-        audio_duration, segments = _render_chords_plot(output_lab=output_lab, input_wav=input_wav)
-        if audio_duration is not None:
-            _render_playback_controls(input_wav=input_wav, duration_s=audio_duration)
+        config = _get_plot_config(duration_s=float(duration_s))
+        zoom_on = bool(st.session_state.get(SESSION_KEY_ZOOM, False))
+        range_duration = config.end_s - config.start_s
+        is_subrange = zoom_on and 0.0 < range_duration < float(duration_s) - 0.1
+        if is_subrange:
+            working_wav = _extract_working_clip(input_wav, config.start_s, range_duration)
+            lab_offset_s = config.start_s
+            output_lab = (
+                stems_dir
+                / f"chords_{selected_backend}_zoom_{config.start_s:.1f}_{config.end_s:.1f}.lab"
+            )
+        else:
+            working_wav = input_wav
+            lab_offset_s = 0.0
+            output_lab = stems_dir / f"chords_{selected_backend}.lab"
+        segments = _render_chords_plot(
+            times_s, mono, duration_s, output_lab, config, lab_offset_s=lab_offset_s
+        )
+        _render_playback_controls(input_wav=input_wav, duration_s=float(duration_s))
 
-    _render_chords_section(
-        input_wav=input_wav,
-        output_lab=output_lab,
-        backend_id=selected_backend,
-        segments=segments,
-    )
-    _render_transcription_section(input_wav=input_wav, stem_name=stem_name)
-    _render_score_section()
+    # --- Actions: chords / transcription / score run on the working clip ---
+    with st.container(border=True):
+        st.subheader("Actions")
+        # Buttons first in each column so all three start at the same level;
+        # the per-action options sit below their button.
+        col_chords, col_transcription, col_score = st.columns(3, vertical_alignment="top")
 
+        with col_chords:
+            st.markdown("**Chords**")
+            predict = st.button("Predict chords", type="primary", width="stretch")
 
-def _render_chords_section(
-    input_wav: Path, output_lab: Path, backend_id: str, segments: list
-) -> None:
-    """
-    Render the chords section of the Analysis tab.
+        with col_transcription:
+            st.markdown("**Transcription**")
+            transcribe = st.button("Transcribe", type="primary", width="stretch")
+            conditioning = _render_transcription_options(stem_name)
 
-    Parameters
-    ----------
-    input_wav : Path
-        Selected audio file.
-    output_lab : Path
-        Chords lab output path.
-    backend_id : str
-        Chord-detection backend id.
-    segments : list
-        Visible chord segments (for the voicing gallery).
+        with col_score:
+            st.markdown("**Score**")
+            has_transcription = st.session_state.get(SESSION_KEY_TRANSCRIPTION_RESULT) is not None
+            generate = st.button(
+                "Generate the score",
+                type="primary",
+                width="stretch",
+                disabled=not has_transcription,
+            )
+            score_options = _render_score_options()
 
-    Returns
-    -------
-    None
-    """
-    st.subheader("Chords")
-    if not output_lab.exists():
-        st.caption("No chords detected yet for this audio.")
-    run_button = st.button("🎹 Predict chords", type="primary")
-    _maybe_run_chords_prediction(
-        input_wav=input_wav,
-        output_lab=output_lab,
-        backend_id=backend_id,
-        run_button=run_button,
-    )
-    _render_detected_chord_chart(segments)
-    _render_chords_results_expander(output_lab=output_lab)
-    st.divider()
+        action_ran = False
+        if predict:
+            _maybe_run_chords_prediction(
+                input_wav=working_wav,
+                output_lab=output_lab,
+                backend_id=selected_backend,
+                run_button=True,
+            )
+            action_ran = output_lab.exists()
+        if transcribe:
+            _run_transcription(working_wav, conditioning)
+            action_ran = (
+                action_ran or st.session_state.get(SESSION_KEY_TRANSCRIPTION_RESULT) is not None
+            )
+        if generate and score_options is not None:
+            _run_score(score_options)
+            action_ran = action_ran or st.session_state.get(SESSION_KEY_SCORE_RESULT) is not None
+        if action_ran:
+            # Results were stored in session state during this run, after the
+            # buttons above were rendered (e.g. "Generate the score" was disabled
+            # before the transcription existed). Rerun so the UI reflects them.
+            st.rerun()
+
+    # --- Results in collapsible sections ---
+    with st.expander("Chord chart", expanded=False):
+        if not output_lab.exists():
+            st.caption("No chords detected yet for this audio.")
+        _render_detected_chord_chart(segments)
+        _render_chords_results_expander(output_lab=output_lab)
+
+    with st.expander("Transcription", expanded=False):
+        result = st.session_state.get(SESSION_KEY_TRANSCRIPTION_RESULT)
+        if result is None:
+            st.caption("Run the Transcribe action above.")
+        else:
+            _render_transcription_result(result)
+
+    with st.expander("Score", expanded=False):
+        score_result = st.session_state.get(SESSION_KEY_SCORE_RESULT)
+        if score_result is None:
+            st.caption("Run the Score action above.")
+        else:
+            _render_score_result(score_result)
 
 
 # =============================================================================
@@ -1720,7 +1806,7 @@ def _start_audio_input_monitor(
 
 def _render_audio_interface_settings() -> None:
     """Render audio interface detection and direct-monitor readiness checks."""
-    st.subheader("🔊 Audio Interface")
+    st.subheader("Audio Interface")
     st.caption(
         "The useful selectors now live in the left sidebar. "
         "This panel only shows readiness and diagnostics."
@@ -1745,7 +1831,7 @@ def _render_audio_interface_settings() -> None:
         else:
             st.caption("No audio input detected for now.")
     with refresh_col:
-        if st.button("🔄 Refresh audio", width="stretch"):
+        if st.button("Refresh audio", width="stretch"):
             st.rerun()
 
     if not input_devices:
@@ -1865,7 +1951,7 @@ def _render_live_harmony_tab() -> None:
     ):
         st.session_state[SESSION_KEY_LIVE_RUNNING] = False
 
-    st.header("🎹 Live Harmony")
+    st.header("Live Harmony")
     st.markdown(
         """
         Connect your MIDI keyboard and play chords. The app will detect the notes
@@ -1888,7 +1974,7 @@ def _render_live_harmony_tab() -> None:
             selected_device_name = None
 
     with settings_tab:
-        st.subheader("🎛️ Instrument Inputs")
+        st.subheader("Instrument Inputs")
         st.caption("The useful selectors and start/stop actions now live in the left sidebar.")
         _render_audio_interface_settings()
 
@@ -1899,7 +1985,7 @@ def _render_live_harmony_tab() -> None:
     confidence = st.session_state.get(SESSION_KEY_LIVE_CONFIDENCE, 0.0)
 
     with detection_tab:
-        st.subheader("🎵 Chord Detection")
+        st.subheader("Chord Detection")
         show_alts = st.toggle("Show alternatives", value=False)
 
         if not devices:
@@ -1959,7 +2045,7 @@ def _render_live_harmony_tab() -> None:
             )
 
     with trainer_tab:
-        st.subheader("🎼 Jazz Trainer")
+        st.subheader("Jazz Trainer")
         if not devices:
             st.info("Connect and refresh a MIDI input device from the Input Settings tab.")
         else:
@@ -1976,7 +2062,7 @@ def _render_live_harmony_tab() -> None:
 
 def _render_251_trainer(current_notes: list[str]) -> None:
     """Render guided ii-V-I practice with target voicings and staff notation."""
-    st.subheader("🎼 251 Trainer")
+    st.subheader("251 Trainer")
     st.markdown(
         """
         Practice guided `ii-V-I` voicings with a target progression on staff.
@@ -2019,7 +2105,7 @@ def _render_251_trainer(current_notes: list[str]) -> None:
             help="Advance to the next chord when the current target voicing is matched exactly.",
         )
     with col4:
-        if st.button("↺ Restart", width="stretch"):
+        if st.button("Restart", width="stretch"):
             st.session_state[SESSION_KEY_251_STEP] = 0
             st.session_state[SESSION_KEY_251_CHAIN_INDEX] = 0
             st.session_state[SESSION_KEY_251_LAST_MATCHED_STEP] = None
@@ -2371,41 +2457,23 @@ def _make_progress_ui() -> ProgressCallback:
     return _cb
 
 
-def _render_transcription_section(input_wav: Path, stem_name: str | None) -> None:
+def _render_transcription_options(stem_name: str | None) -> list[str] | None:
     """
-    Render the transcription section of the Analysis tab (audio -> MIDI).
+    Render the transcription conditioning option inside the Actions column.
 
     Parameters
     ----------
-    input_wav : Path
-        Selected audio file.
     stem_name : str or None
         Selected stem name (None when analyzing an uploaded file).
 
     Returns
     -------
-    None
+    list of str or None
+        MT3 conditioning groups, or None.
     """
-    from music_workbench.transcription import (
-        TranscriptionError,
-        get_backend,
-        list_backends,
-        mt3_groups_for_stem,
-    )
-    from music_workbench.transcription.muscriptor_backend import (
-        DEFAULT_MUSCRIPTOR_MODEL,
-        MuScriptorBackend,
-    )
+    from music_workbench.transcription import list_backends, mt3_groups_for_stem
 
-    st.subheader("Transcription")
-
-    # Backend + MuScriptor model: chosen once in the sidebar Settings.
     backend_id = str(st.session_state.get(SESSION_KEY_TRANSCRIPTION_BACKEND, list_backends()[0]))
-    muscriptor_model = str(
-        st.session_state.get(SESSION_KEY_MUSCRIPTOR_MODEL, DEFAULT_MUSCRIPTOR_MODEL)
-    )
-
-    conditioning: list[str] | None = None
     if backend_id == "muscriptor" and stem_name is not None:
         if st.checkbox(
             f'Condition on the stem instrument "{stem_name}"',
@@ -2414,29 +2482,48 @@ def _render_transcription_section(input_wav: Path, stem_name: str | None) -> Non
         ):
             conditioning = mt3_groups_for_stem(stem_name)
             st.caption(f"MT3 conditioning: {', '.join(conditioning)}")
+            return conditioning
+    return None
 
-    if st.button("🎵 Transcribe", type="primary"):
-        backend = (
-            MuScriptorBackend(model=muscriptor_model)
-            if backend_id == "muscriptor"
-            else get_backend(backend_id)
-        )
-        with st.status("Transcription in progress…", expanded=True):
-            on_progress = _make_progress_ui()
-            try:
-                result = backend.transcribe(
-                    input_wav, conditioning=conditioning, progress=on_progress
-                )
-            except (TranscriptionError, ValueError) as exc:
-                st.error(str(exc))
-                result = None
-        if result is not None:
-            st.session_state[SESSION_KEY_TRANSCRIPTION_RESULT] = result
 
-    result = st.session_state.get(SESSION_KEY_TRANSCRIPTION_RESULT)
-    if result is not None:
-        _render_transcription_result(result)
-    st.divider()
+def _run_transcription(input_wav: Path, conditioning: list[str] | None) -> None:
+    """
+    Run the transcription action and store the result in session state.
+
+    Parameters
+    ----------
+    input_wav : Path
+        Working audio (full file or zoom clip).
+    conditioning : list of str or None
+        MT3 conditioning groups.
+
+    Returns
+    -------
+    None
+    """
+    from music_workbench.transcription import TranscriptionError, get_backend, list_backends
+    from music_workbench.transcription.muscriptor_backend import (
+        DEFAULT_MUSCRIPTOR_MODEL,
+        MuScriptorBackend,
+    )
+
+    backend_id = str(st.session_state.get(SESSION_KEY_TRANSCRIPTION_BACKEND, list_backends()[0]))
+    muscriptor_model = str(
+        st.session_state.get(SESSION_KEY_MUSCRIPTOR_MODEL, DEFAULT_MUSCRIPTOR_MODEL)
+    )
+    backend = (
+        MuScriptorBackend(model=muscriptor_model)
+        if backend_id == "muscriptor"
+        else get_backend(backend_id)
+    )
+    with st.status("Transcription in progress…", expanded=True):
+        on_progress = _make_progress_ui()
+        try:
+            result = backend.transcribe(input_wav, conditioning=conditioning, progress=on_progress)
+        except (TranscriptionError, ValueError) as exc:
+            st.error(str(exc))
+            return
+    st.session_state[SESSION_KEY_TRANSCRIPTION_RESULT] = result
 
 
 def _render_transcription_result(result: TranscriptionResult) -> None:
@@ -2455,7 +2542,7 @@ def _render_transcription_result(result: TranscriptionResult) -> None:
     st.success(f"{len(result.notes)} notes detected — MIDI: `{result.midi_path}`")
     if result.midi_path is not None and result.midi_path.exists():
         st.download_button(
-            "⬇️ Download MIDI",
+            "Download MIDI",
             data=result.midi_path.read_bytes(),
             file_name=result.midi_path.name,
             mime="audio/midi",
@@ -2502,26 +2589,19 @@ def _find_chords_lab() -> Path | None:
     return labs[0] if labs else None
 
 
-def _render_score_section() -> None:
-    """Render the score section of the Analysis tab (engrave the current transcription)."""
-    from music_workbench.chords.inspection import read_chords_lab
-    from music_workbench.score import (
-        ScoreOptions,
-        SheetsUnavailableError,
-        muscriptor_sheets,
-        score_from_transcription,
-    )
-    from music_workbench.transcription.errors import TranscriptionError
+def _render_score_options() -> tuple[str, str, str, bool] | None:
+    """
+    Render the score option widgets inside the Actions column.
 
-    st.subheader("Score")
+    Returns
+    -------
+    tuple of (engine, key, time_signature, include_chords) or None
+        None when no transcription is available yet.
+    """
     result = st.session_state.get(SESSION_KEY_TRANSCRIPTION_RESULT)
     if result is None:
-        st.info("Transcribe a stem above first, then engrave it here.")
-        return
-
-    st.caption(
-        f'Source: `{result.source.name}` — {len(result.notes)} notes — backend "{result.backend}"'
-    )
+        st.caption("Transcribe first.")
+        return None
 
     engine_labels = {
         "music21": "Standard — one combined PDF (music21 → MusicXML → MuseScore 4)",
@@ -2555,10 +2635,37 @@ def _render_score_section() -> None:
         value=chords_lab is not None,
         disabled=chords_lab is None,
     )
+    return engine, key_choice, time_sig, include_chords
 
-    if not st.button("📄 Generate the score (PDF)", type="primary"):
+
+def _run_score(options: tuple[str, str, str, bool]) -> None:
+    """
+    Run the score engraving action and store the result in session state.
+
+    Parameters
+    ----------
+    options : tuple of (engine, key, time_signature, include_chords)
+        Values from the score option widgets.
+
+    Returns
+    -------
+    None
+    """
+    from music_workbench.chords.inspection import read_chords_lab
+    from music_workbench.score import (
+        ScoreOptions,
+        SheetsUnavailableError,
+        muscriptor_sheets,
+        score_from_transcription,
+    )
+    from music_workbench.transcription.errors import TranscriptionError
+
+    engine, key_choice, time_sig, include_chords = options
+    result = st.session_state.get(SESSION_KEY_TRANSCRIPTION_RESULT)
+    if result is None:
         return
 
+    chords_lab = _find_chords_lab()
     chords = read_chords_lab(chords_lab) if (include_chords and chords_lab) else None
     on_progress = _make_progress_ui()
     try:
@@ -2566,13 +2673,13 @@ def _render_score_section() -> None:
             if engine == "muscriptor":
                 score_result = muscriptor_sheets(result, progress=on_progress)
             else:
-                options = ScoreOptions(
+                score_options = ScoreOptions(
                     key=None if key_choice == "Auto-detect" else key_choice,
                     time_signature=time_sig,
                     include_chords=include_chords and chords is not None,
                 )
                 score_result = score_from_transcription(
-                    result, chords=chords, options=options, progress=on_progress
+                    result, chords=chords, options=score_options, progress=on_progress
                 )
     except (SheetsUnavailableError, TranscriptionError, ValueError) as exc:
         st.error(str(exc))
@@ -2581,7 +2688,20 @@ def _render_score_section() -> None:
     st.session_state[SESSION_KEY_SCORE_RESULT] = score_result
     st.session_state["score_detected_key"] = score_result.key
 
-    score_result = st.session_state[SESSION_KEY_SCORE_RESULT]
+
+def _render_score_result(score_result: ScoreResult) -> None:
+    """
+    Render a score result: summary, warnings, downloads (no in-app PDF preview).
+
+    Parameters
+    ----------
+    score_result : ScoreResult
+        Score result to display.
+
+    Returns
+    -------
+    None
+    """
     st.success(
         f"Score generated ({score_result.engine}) — key {score_result.key}, "
         f"{score_result.time_signature}"
@@ -2590,7 +2710,7 @@ def _render_score_section() -> None:
         st.warning(warning)
 
     st.download_button(
-        "⬇️ Download MusicXML",
+        "Download MusicXML",
         data=score_result.musicxml_path.read_bytes(),
         file_name=score_result.musicxml_path.name,
         mime="application/vnd.recordare.musicxml+xml",
@@ -2598,33 +2718,16 @@ def _render_score_section() -> None:
     )
     if score_result.pdf_path is not None and score_result.pdf_path.exists():
         st.download_button(
-            "⬇️ Download PDF",
+            "Download PDF",
             data=score_result.pdf_path.read_bytes(),
             file_name=score_result.pdf_path.name,
             mime="application/pdf",
             width="stretch",
         )
-        # In-app PDF preview: one page at a time, rendered to PNG in-process
-        # (pypdfium2) — rendering every page made large PDFs slow to reload.
-        from music_workbench.score.pdf_preview import count_pdf_pages, render_pdf_page
-
-        try:
-            page_count = count_pdf_pages(score_result.pdf_path)
-            page = st.number_input(
-                "Preview page",
-                min_value=1,
-                max_value=max(1, page_count),
-                value=1,
-                step=1,
-            )
-            png = render_pdf_page(score_result.pdf_path, page_index=page - 1)
-            st.image(png, caption=f"Page {page} / {page_count}", width="stretch")
-        except Exception as exc:  # corrupt PDF must not break the tab
-            st.warning(f"PDF preview unavailable ({exc}) — download remains available.")
     for extra in score_result.extra_files:
         if extra.suffix == ".pdf" and extra.exists():
             st.download_button(
-                f"⬇️ {extra.name}",
+                f"{extra.name}",
                 data=extra.read_bytes(),
                 file_name=extra.name,
                 mime="application/pdf",

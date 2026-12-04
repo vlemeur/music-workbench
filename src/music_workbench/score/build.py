@@ -55,7 +55,10 @@ def build_score(
             "the TranscriptionResult provides no beat grid."
         )
     else:
-        warnings.append("Unquantized notes: raw durations from the transcription.")
+        warnings.append(
+            "Unquantized note durations: raw durations from the transcription "
+            "(onsets are still snapped to the 1/16 grid so the engraving stays exportable)."
+        )
 
     score = m21stream.Score()
     groups = notes_by_instrument(result)
@@ -79,10 +82,11 @@ def build_score(
         part.insert(0, m21key.Key(tonic_name, mode))
         part.insert(0, m21meter.TimeSignature(options.time_signature))
         for n in grouped[part_name]:
-            onset = n.onset
+            # Onsets are always snapped to the grid: arbitrary onsets would make
+            # makeMeasures emit rests of unexportable duration (e.g. "2048th").
+            onset = round(n.onset / step) * step
             offset = n.offset
             if options.quantize:
-                onset = round(onset / step) * step
                 offset = round(offset / step) * step
                 if offset - onset < step:
                     dropped += 1
@@ -98,19 +102,26 @@ def build_score(
     if dropped:
         warnings.append(f"{dropped} note(s) dropped: zero duration after quantization.")
 
-    # Lead-sheet chord grid above the staves.
+    # Lead-sheet chord grid above the staves. Segment boundaries are snapped to
+    # the grid and made non-overlapping: raw .lab timings would leave gaps that
+    # makeMeasures fills with rests too short for MusicXML export ("2048th").
     if options.include_chords and chords:
         chord_part = m21stream.Part()
         chord_part.partName = CHORDS_PART_NAME
         unknown_labels: list[str] = []
-        for seg in chords:
+        prev_end = 0.0
+        for seg in sorted(chords, key=lambda s: s.start_s):
+            start = max(round(seg.start_s / step) * step, prev_end)
+            end = max(round(seg.end_s / step) * step, start + step)
             try:
                 cs = m21harmony.ChordSymbol()
                 cs.figure = seg.label
-                cs.quarterLength = max((seg.end_s - seg.start_s) / beat, 0.25)
-                chord_part.insert(seg.start_s, cs)
+                cs.quarterLength = (end - start) / beat
+                chord_part.insert(start, cs)
             except Exception:
                 unknown_labels.append(seg.label)
+            else:
+                prev_end = end
         if unknown_labels:
             warnings.append(
                 f"Unrecognized chords ignored: {', '.join(sorted(set(unknown_labels)))}."

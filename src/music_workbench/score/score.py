@@ -12,6 +12,8 @@ import json
 import os
 from pathlib import Path
 
+from music21.musicxml.m21ToXml import MusicXMLExportException
+
 from music_workbench.chords.inspection import ChordSegment
 from music_workbench.progress import ProgressCallback, ProgressReporter
 from music_workbench.score.build import build_score
@@ -118,7 +120,12 @@ def score_from_transcription(
     # Atomic write (tmp + os.replace): concurrent Streamlit reruns share out_dir
     # and must never read a half-written MusicXML.
     tmp_path = musicxml_path.with_suffix(".musicxml.tmp")
-    score.write("musicxml", fp=str(tmp_path))
+    try:
+        score.write("musicxml", fp=str(tmp_path))
+    except MusicXMLExportException as exc:
+        # e.g. a rest/note duration too short for MusicXML ("2048th") — surface a
+        # clean domain error instead of a raw music21 traceback.
+        raise ValueError(f"MusicXML export failed: {exc}") from exc
     os.replace(tmp_path, musicxml_path)
 
     # PDF via MuseScore 4 — the only engraving engine. Never blocks on absence.

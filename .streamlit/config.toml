@@ -69,7 +69,7 @@ showSidebarBorder = true
 [theme.dark]
 backgroundColor = "#0a0a0f"          # deep dark purple-black
 secondaryBackgroundColor = "#1a1a2e" # dark navy with purple tint
-textColor = "#00ffff"                # neon cyan — retro terminal
+textColor = "#e3e657"                # neon cyan — retro terminal
 codeBackgroundColor = "#16213e"      # dark blue-purple code blocks
 
 [theme.dark.sidebar]

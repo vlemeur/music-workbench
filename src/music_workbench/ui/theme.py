@@ -41,28 +41,42 @@ _THEME_TOGGLE_JS_TEMPLATE: Final = """
 (function () {
   var topWin = window.top || window;
   var key = "stActiveTheme-{pathname}-v1".replace("{pathname}", topWin.location.pathname);
+  var markerKey = "mwThemeApplied";
   var desiredParam = __DESIRED_PARAM__;
-  var desired = null;
-  if (desiredParam === "light") { desired = { name: "Light" }; }
-  else if (desiredParam === "dark") { desired = { name: "Dark" }; }
-  var desiredStr = desired === null ? null : JSON.stringify(desired);
-  var current = null;
-  try { current = topWin.localStorage.getItem(key); } catch (e) {}
-  if (desiredParam) {
-    if (current !== desiredStr) {
-      try {
-        if (desiredStr === null) { topWin.localStorage.removeItem(key); }
-        else { topWin.localStorage.setItem(key, desiredStr); }
-        topWin.location.reload();
-        return;
-      } catch (e) {}
-    }
+  var desiredStr = null;
+  if (desiredParam === "light") { desiredStr = JSON.stringify({ name: "Light" }); }
+  else if (desiredParam === "dark") { desiredStr = JSON.stringify({ name: "Dark" }); }
+  var want = desiredStr === null ? "system" : desiredStr;
+
+  function dropParam() {
     try {
       var url = new URL(topWin.location.href);
       url.searchParams.delete("__QUERY_PARAM__");
       topWin.history.replaceState(null, "", url.toString());
     } catch (e) {}
   }
+
+  if (desiredParam) {
+    var current = null;
+    var applied = null;
+    try { current = topWin.localStorage.getItem(key); } catch (e) {}
+    try { applied = topWin.localStorage.getItem(markerKey); } catch (e) {}
+    if (current !== desiredStr || applied !== want) {
+      // Apply once: write the theme key + the applied marker, clean the one-shot
+      // query param BEFORE reloading (so the reloaded page has a clean URL),
+      // then reload a single time. The marker prevents any reload loop.
+      try {
+        if (desiredStr === null) { topWin.localStorage.removeItem(key); }
+        else { topWin.localStorage.setItem(key, desiredStr); }
+        topWin.localStorage.setItem(markerKey, want);
+        dropParam();
+        topWin.location.reload();
+      } catch (e) {}
+      return;
+    }
+    dropParam();
+  }
+
   try {
     if (!topWin.__musicWorkbenchThemeShortcut) {
       topWin.__musicWorkbenchThemeShortcut = true;
@@ -82,7 +96,9 @@ _THEME_TOGGLE_JS_TEMPLATE: Final = """
             topWin.matchMedia("(prefers-color-scheme: dark)").matches) { next = "Light"; }
         else { next = "Dark"; }
         try {
-          topWin.localStorage.setItem(key, JSON.stringify({ name: next }));
+          var str = JSON.stringify({ name: next });
+          topWin.localStorage.setItem(key, str);
+          topWin.localStorage.setItem(markerKey, str);
           topWin.location.reload();
         } catch (err) {}
       });
