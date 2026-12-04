@@ -72,6 +72,7 @@ The default backend is a bounded, in-process port of the MSST inference forward
 (`ZFTurbo/Music-Source-Separation-Training`, MIT) under
 `src/music_workbench/separation/msst_forward/` — BS-RoFormer models with the
 exact upstream band/stereo packing and the chunked overlap-add inference loop.
+
 It runs on Python 3.14 with only `torch`/`torchaudio`/`einops`/`pyyaml`/`numpy`.
 
 BS-RoFormer checkpoints are downloaded explicitly (~1.2 GB, sha256-verified,
@@ -87,6 +88,7 @@ just download-msst-checkpoints
 | `mvsep_bs_roformer_6stem` — **default** (~699 MB) | vocals, bass, drums, guitar, piano, other | unknown (MVSep; see MSST issue #248) |
 
 Full provenance and pinned sha256: `src/music_workbench/separation/msst_forward/checkpoints.py`.
+
 Demucs model weights (`htdemucs`, `htdemucs_ft`, `htdemucs_6s`) need no setup:
 demucs-infer downloads them automatically on first use.
 
@@ -94,6 +96,7 @@ demucs-infer downloads them automatically on first use.
 
 Metric definitions (SDR / SIR / SAR / RTF, CSR per `mir_eval.chord`) and
 published references: [**docs/bench/benchmarks.md**](docs/bench/benchmarks.md).
+
 The decision benchmark for the separation backend (manifest, N=12 MoisesDB +
 10 MAESTRO) is [**docs/bench/separation.md**](docs/bench/separation.md).
 
