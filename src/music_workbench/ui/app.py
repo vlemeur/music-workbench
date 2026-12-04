@@ -329,9 +329,9 @@ def _init_session_state() -> None:
     if SESSION_KEY_CHORD_BACKEND not in st.session_state:
         st.session_state[SESSION_KEY_CHORD_BACKEND] = "chordmini_chordnet"
     if SESSION_KEY_TRANSCRIPTION_BACKEND not in st.session_state:
-        from music_workbench.transcription import list_backends
+        from music_workbench.transcription import DEFAULT_TRANSCRIPTION_BACKEND
 
-        st.session_state[SESSION_KEY_TRANSCRIPTION_BACKEND] = list_backends()[0]
+        st.session_state[SESSION_KEY_TRANSCRIPTION_BACKEND] = DEFAULT_TRANSCRIPTION_BACKEND
     if SESSION_KEY_MUSCRIPTOR_MODEL not in st.session_state:
         from music_workbench.transcription.muscriptor_backend import DEFAULT_MUSCRIPTOR_MODEL
 
@@ -657,12 +657,16 @@ def _render_sidebar() -> tuple[str, str, str, str]:
             )
             st.caption(get_chord_detection_backend(selected_backend).description)
 
-            from music_workbench.transcription import get_backend, list_backends
+            from music_workbench.transcription import (
+                DEFAULT_TRANSCRIPTION_BACKEND,
+                get_backend,
+                list_backends,
+            )
 
             transcription_backend_ids = list_backends()
             selected_transcription_backend = st.session_state.get(SESSION_KEY_TRANSCRIPTION_BACKEND)
             if selected_transcription_backend not in transcription_backend_ids:
-                st.session_state[SESSION_KEY_TRANSCRIPTION_BACKEND] = transcription_backend_ids[0]
+                st.session_state[SESSION_KEY_TRANSCRIPTION_BACKEND] = DEFAULT_TRANSCRIPTION_BACKEND
             st.selectbox(
                 "Transcription backend",
                 options=transcription_backend_ids,
@@ -2471,9 +2475,11 @@ def _render_transcription_options(stem_name: str | None) -> list[str] | None:
     list of str or None
         MT3 conditioning groups, or None.
     """
-    from music_workbench.transcription import list_backends, mt3_groups_for_stem
+    from music_workbench.transcription import DEFAULT_TRANSCRIPTION_BACKEND, mt3_groups_for_stem
 
-    backend_id = str(st.session_state.get(SESSION_KEY_TRANSCRIPTION_BACKEND, list_backends()[0]))
+    backend_id = str(
+        st.session_state.get(SESSION_KEY_TRANSCRIPTION_BACKEND, DEFAULT_TRANSCRIPTION_BACKEND)
+    )
     if backend_id == "muscriptor" and stem_name is not None:
         if st.checkbox(
             f'Condition on the stem instrument "{stem_name}"',
@@ -2501,13 +2507,19 @@ def _run_transcription(input_wav: Path, conditioning: list[str] | None) -> None:
     -------
     None
     """
-    from music_workbench.transcription import TranscriptionError, get_backend, list_backends
+    from music_workbench.transcription import (
+        DEFAULT_TRANSCRIPTION_BACKEND,
+        TranscriptionError,
+        get_backend,
+    )
     from music_workbench.transcription.muscriptor_backend import (
         DEFAULT_MUSCRIPTOR_MODEL,
         MuScriptorBackend,
     )
 
-    backend_id = str(st.session_state.get(SESSION_KEY_TRANSCRIPTION_BACKEND, list_backends()[0]))
+    backend_id = str(
+        st.session_state.get(SESSION_KEY_TRANSCRIPTION_BACKEND, DEFAULT_TRANSCRIPTION_BACKEND)
+    )
     muscriptor_model = str(
         st.session_state.get(SESSION_KEY_MUSCRIPTOR_MODEL, DEFAULT_MUSCRIPTOR_MODEL)
     )
