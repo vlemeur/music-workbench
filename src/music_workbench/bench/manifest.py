@@ -19,8 +19,11 @@ from typing import Any
 
 MANIFESTS_DIR = Path(__file__).resolve().parent / "manifests"
 DEFAULT_MANIFEST = MANIFESTS_DIR / "separation_v1.json"
+# Transcription bench runs on URMP (body, MIDI GT per instrument) + MAESTRO
+# (control); separation keeps its own manifest.
+TRANSCRIPTION_MANIFEST = MANIFESTS_DIR / "transcription_v1.json"
 
-DATASETS = ("moisesdb", "maestro")
+DATASETS = ("moisesdb", "maestro", "urmp")
 
 
 @dataclass(frozen=True)

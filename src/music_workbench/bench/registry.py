@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from music_workbench.bench.manifest import DEFAULT_MANIFEST, Manifest
+from music_workbench.bench.manifest import DEFAULT_MANIFEST, TRANSCRIPTION_MANIFEST, Manifest
 from music_workbench.bench.stem_mapping import MEGA53_STEMS
 
 # Run results + separated stems live in the git-ignored local workspace
@@ -45,7 +45,7 @@ class TaskSpec:
     metric: str  # "sdr_museval" (cross-checked with mir_eval, see metrics.py)
 
 
-# --- Separation models (mission C1: 3 app candidates) -----------------------
+# --- Separation models (app candidates) ----------------------------------------
 # Stems are the model's own output names; the mapping to the MoisesDB
 # reference taxonomy lives in stem_mapping.py (that is where wrong numbers
 # would hide — keep it explicit and justified there, not here).
@@ -111,12 +111,79 @@ MODELS: dict[str, ModelSpec] = {
     ),
 }
 
+# --- Transcription models: the two app backends -------------------------------
+# "conditions" (mix/stem x conditioning off/on) are cell variants, not models.
+MODELS.update(
+    {
+        "basic-pitch-onnx": ModelSpec(
+            model_id="basic-pitch-onnx",
+            task="transcription",
+            backend="transcription",
+            model_name="basic-pitch-onnx",
+            stems=(),
+            notes="No instrument identity: onset/offset/frame F1 only, multi-F1 N/A (doc).",
+        ),
+        "muscriptor-medium": ModelSpec(
+            model_id="muscriptor-medium",
+            task="transcription",
+            backend="transcription",
+            model_name="muscriptor:medium",
+            stems=(),
+            notes="MuScriptor medium (gated HF repo, needs HF_TOKEN); supports MT3 conditioning.",
+        ),
+    }
+)
+
+# --- Chord models ------------------------------------------------------------
+MODELS.update(
+    {
+        "chordmini_btc": ModelSpec(
+            model_id="chordmini_btc",
+            task="chords",
+            backend="chords",
+            model_name="chordmini_btc",
+            stems=(),
+            notes="ChordMini BTC backend (checkout in .cache/chordmini).",
+        ),
+        "madmom": ModelSpec(
+            model_id="madmom",
+            task="chords",
+            backend="chords",
+            model_name="madmom",
+            stems=(),
+            notes="Madmom DeepChroma baseline.",
+        ),
+        # ChordNet variant: the richest-output model, kept alongside BTC.
+        # ChordMini ChordNet backend, to compare against BTC on the rich-GT probe.
+        "chordmini_chordnet": ModelSpec(
+            model_id="chordmini_chordnet",
+            task="chords",
+            backend="chords",
+            model_name="chordmini_chordnet",
+            stems=(),
+            notes="ChordMini ChordNet backend (same checkout in .cache/chordmini).",
+        ),
+    }
+)
+
 TASKS: dict[str, TaskSpec] = {
     "separation": TaskSpec(
         task_id="separation",
         manifest_path=DEFAULT_MANIFEST,
         doc_path=Path("docs") / "bench" / "separation.md",
         metric="sdr_museval",
+    ),
+    "transcription": TaskSpec(
+        task_id="transcription",
+        manifest_path=TRANSCRIPTION_MANIFEST,  # URMP body + MAESTRO control
+        doc_path=Path("docs") / "bench" / "transcription.md",
+        metric="mir_eval.transcription (MuScriptor protocol)",
+    ),
+    "chords": TaskSpec(
+        task_id="chords",
+        manifest_path=TRANSCRIPTION_MANIFEST,
+        doc_path=Path("docs") / "bench" / "chords.md",
+        metric="CSR via mir_eval.chord (Exact/MajMin/Mirex)",
     ),
 }
 

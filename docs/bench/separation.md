@@ -6,7 +6,7 @@ plus the upgrade candidates and MSST references they must beat. Pattern follows
 git-ignored `.workspace/bench/`, datasets and weights under `.cache/`. Runs are
 user-launched:
 
-This is the manifest-level decision benchmark (C1) and the only separation
+This is the manifest-level decision benchmark and the only separation
 bench of the repo; metric definitions and published references live in
 [benchmarks.md](benchmarks.md).
 

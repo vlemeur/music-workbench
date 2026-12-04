@@ -1,0 +1,217 @@
+{
+  "manifest_version": 1,
+  "task": "transcription",
+  "excerpt_seconds": 60.0,
+  "selection": {
+    "seed": 20260204,
+    "urmp": {
+      "source": "URMP (Li et al. 2018) via the YourMT3-prepared 16 kHz release, Zenodo record 10.5281/zenodo.10009959 (CC BY 4.0 record; the original URMP page states no license), file urmp_yourmt3_16k.tar.gz, md5 4f539c71678a77ba34f6dfca41072102",
+      "pool": "all 44 URMP pieces (URMP_doc.pdf Table 1)",
+      "stratified": "3 duets / 3 trios / 3 quartets / 3 quintets, seeded shuffle of each stratum",
+      "note": "excerpt window = min(60 s, piece duration), cut from the middle"
+    },
+    "maestro": "the 10 MAESTRO control excerpts of separation_v1.json, unchanged"
+  },
+  "excerpts": [
+    {
+      "id": "urmp/02_Sonata_vn_vn",
+      "dataset": "urmp",
+      "source_id": "02_Sonata_vn_vn",
+      "ensemble": "duet",
+      "piece": "Sonata",
+      "instruments": [
+        "vn",
+        "vn"
+      ]
+    },
+    {
+      "id": "urmp/07_GString_tpt_tbn",
+      "dataset": "urmp",
+      "source_id": "07_GString_tpt_tbn",
+      "ensemble": "duet",
+      "piece": "GString",
+      "instruments": [
+        "tpt",
+        "tbn"
+      ]
+    },
+    {
+      "id": "urmp/09_Jesus_tpt_vn",
+      "dataset": "urmp",
+      "source_id": "09_Jesus_tpt_vn",
+      "ensemble": "duet",
+      "piece": "Jesus",
+      "instruments": [
+        "tpt",
+        "vn"
+      ]
+    },
+    {
+      "id": "urmp/12_Spring_vn_vn_vc",
+      "dataset": "urmp",
+      "source_id": "12_Spring_vn_vn_vc",
+      "ensemble": "trio",
+      "piece": "Spring",
+      "instruments": [
+        "vn",
+        "vn",
+        "vc"
+      ]
+    },
+    {
+      "id": "urmp/18_Nocturne_vn_fl_tpt",
+      "dataset": "urmp",
+      "source_id": "18_Nocturne_vn_fl_tpt",
+      "ensemble": "trio",
+      "piece": "Nocturne",
+      "instruments": [
+        "vn",
+        "fl",
+        "tpt"
+      ]
+    },
+    {
+      "id": "urmp/22_Rejouissance_sax_tbn_tba",
+      "dataset": "urmp",
+      "source_id": "22_Rejouissance_sax_tbn_tba",
+      "ensemble": "trio",
+      "piece": "Rejouissance",
+      "instruments": [
+        "sax",
+        "tbn",
+        "tba"
+      ]
+    },
+    {
+      "id": "urmp/27_King_vn_vn_va_sax",
+      "dataset": "urmp",
+      "source_id": "27_King_vn_vn_va_sax",
+      "ensemble": "quartet",
+      "piece": "King",
+      "instruments": [
+        "vn",
+        "vn",
+        "va",
+        "sax"
+      ]
+    },
+    {
+      "id": "urmp/29_Fugue_fl_fl_ob_cl",
+      "dataset": "urmp",
+      "source_id": "29_Fugue_fl_fl_ob_cl",
+      "ensemble": "quartet",
+      "piece": "Fugue",
+      "instruments": [
+        "fl",
+        "fl",
+        "ob",
+        "cl"
+      ]
+    },
+    {
+      "id": "urmp/30_Fugue_fl_fl_ob_sax",
+      "dataset": "urmp",
+      "source_id": "30_Fugue_fl_fl_ob_sax",
+      "ensemble": "quartet",
+      "piece": "Fugue",
+      "instruments": [
+        "fl",
+        "fl",
+        "ob",
+        "sax"
+      ]
+    },
+    {
+      "id": "urmp/38_Jerusalem_vn_vn_va_vc_db",
+      "dataset": "urmp",
+      "source_id": "38_Jerusalem_vn_vn_va_vc_db",
+      "ensemble": "quintet",
+      "piece": "Jerusalem",
+      "instruments": [
+        "vn",
+        "vn",
+        "va",
+        "vc",
+        "db"
+      ]
+    },
+    {
+      "id": "urmp/40_Miserere_fl_fl_ob_cl_bn",
+      "dataset": "urmp",
+      "source_id": "40_Miserere_fl_fl_ob_cl_bn",
+      "ensemble": "quintet",
+      "piece": "Miserere",
+      "instruments": [
+        "fl",
+        "fl",
+        "ob",
+        "cl",
+        "bn"
+      ]
+    },
+    {
+      "id": "urmp/42_Arioso_tpt_tpt_hn_tbn_tba",
+      "dataset": "urmp",
+      "source_id": "42_Arioso_tpt_tpt_hn_tbn_tba",
+      "ensemble": "quintet",
+      "piece": "Arioso",
+      "instruments": [
+        "tpt",
+        "tpt",
+        "hn",
+        "tbn",
+        "tba"
+      ]
+    },
+    {
+      "id": "maestro/2008/MIDI-Unprocessed_05_R1_2008_01-04_ORIG_MID--AUDIO_05_R1_2008_wav--2.wav",
+      "dataset": "maestro",
+      "source_id": "2008/MIDI-Unprocessed_05_R1_2008_01-04_ORIG_MID--AUDIO_05_R1_2008_wav--2.wav"
+    },
+    {
+      "id": "maestro/2008/MIDI-Unprocessed_08_R1_2008_01-05_ORIG_MID--AUDIO_08_R1_2008_wav--2.wav",
+      "dataset": "maestro",
+      "source_id": "2008/MIDI-Unprocessed_08_R1_2008_01-05_ORIG_MID--AUDIO_08_R1_2008_wav--2.wav"
+    },
+    {
+      "id": "maestro/2008/MIDI-Unprocessed_09_R2_2008_01-05_ORIG_MID--AUDIO_09_R2_2008_wav--3.wav",
+      "dataset": "maestro",
+      "source_id": "2008/MIDI-Unprocessed_09_R2_2008_01-05_ORIG_MID--AUDIO_09_R2_2008_wav--3.wav"
+    },
+    {
+      "id": "maestro/2008/MIDI-Unprocessed_17_R1_2008_01-04_ORIG_MID--AUDIO_17_R1_2008_wav--3.wav",
+      "dataset": "maestro",
+      "source_id": "2008/MIDI-Unprocessed_17_R1_2008_01-04_ORIG_MID--AUDIO_17_R1_2008_wav--3.wav"
+    },
+    {
+      "id": "maestro/2009/MIDI-Unprocessed_03_R1_2009_03-08_ORIG_MID--AUDIO_03_R1_2009_03_R1_2009_03_WAV.wav",
+      "dataset": "maestro",
+      "source_id": "2009/MIDI-Unprocessed_03_R1_2009_03-08_ORIG_MID--AUDIO_03_R1_2009_03_R1_2009_03_WAV.wav"
+    },
+    {
+      "id": "maestro/2009/MIDI-Unprocessed_08_R1_2009_01-04_ORIG_MID--AUDIO_08_R1_2009_08_R1_2009_04_WAV.wav",
+      "dataset": "maestro",
+      "source_id": "2009/MIDI-Unprocessed_08_R1_2009_01-04_ORIG_MID--AUDIO_08_R1_2009_08_R1_2009_04_WAV.wav"
+    },
+    {
+      "id": "maestro/2011/MIDI-Unprocessed_23_R3_2011_MID--AUDIO_R3-D8_04_Track04_wav.wav",
+      "dataset": "maestro",
+      "source_id": "2011/MIDI-Unprocessed_23_R3_2011_MID--AUDIO_R3-D8_04_Track04_wav.wav"
+    },
+    {
+      "id": "maestro/2013/ORIG-MIDI_01_7_6_13_Group__MID--AUDIO_04_R1_2013_wav--1.wav",
+      "dataset": "maestro",
+      "source_id": "2013/ORIG-MIDI_01_7_6_13_Group__MID--AUDIO_04_R1_2013_wav--1.wav"
+    },
+    {
+      "id": "maestro/2015/MIDI-Unprocessed_R1_D1-1-8_mid--AUDIO-from_mp3_04_R1_2015_wav--2.wav",
+      "dataset": "maestro",
+      "source_id": "2015/MIDI-Unprocessed_R1_D1-1-8_mid--AUDIO-from_mp3_04_R1_2015_wav--2.wav"
+    },
+    {
+      "id": "maestro/2017/MIDI-Unprocessed_053_PIANO053_MID--AUDIO-split_07-06-17_Piano-e_3-04_wav--1.wav",
+      "dataset": "maestro",
+      "source_id": "2017/MIDI-Unprocessed_053_PIANO053_MID--AUDIO-split_07-06-17_Piano-e_3-04_wav--1.wav"
+    }
+  ]
+}

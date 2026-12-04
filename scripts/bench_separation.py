@@ -1,4 +1,4 @@
-"""Run the separation bench matrix over the versioned manifest (mission C1).
+"""Run the separation bench matrix over the versioned manifest.
 
 Run it yourself (heavy compute + model weights, never from an agent session):
 

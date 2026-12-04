@@ -36,6 +36,8 @@ NAMED_MOISESDB_STEMS = tuple(s for s in MOISESDB_REF_STEMS if s != "other")
 
 
 def excerpt_dir(excerpt: Excerpt, eval_root: Path = EVAL_DATA_DIR) -> Path:
+    # urmp excerpts live directly under .cache/eval/urmp/<piece>/ (download
+    # script layout); maestro keeps its excerpts/ subfolder.
     sub = "excerpts" if excerpt.dataset == "maestro" else ""
     return eval_root / excerpt.dataset / sub / excerpt.source_id
 

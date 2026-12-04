@@ -27,8 +27,9 @@ class BenchCache:
     def __init__(self, root: Path = BENCH_WORKSPACE) -> None:
         self.root = Path(root)
 
-    def result_path(self, task: str, model_id: str, excerpt_id: str) -> Path:
-        return self.root / "results" / task / model_id / f"{excerpt_id}.json"
+    def result_path(self, task: str, model_id: str, excerpt_id: str, variant: str = "") -> Path:
+        name = f"{excerpt_id}--{variant}.json" if variant else f"{excerpt_id}.json"
+        return self.root / "results" / task / model_id / name
 
     def aggregate_path(self, task: str, model_id: str) -> Path:
         return self.root / "aggregates" / task / f"{model_id}.json"
@@ -36,18 +37,27 @@ class BenchCache:
     def stems_dir(self, task: str, model_id: str, excerpt_id: str) -> Path:
         return self.root / "stems" / task / model_id / excerpt_id
 
-    def has(self, task: str, model_id: str, excerpt_id: str) -> bool:
-        return self.result_path(task, model_id, excerpt_id).exists()
+    def has(self, task: str, model_id: str, excerpt_id: str, variant: str = "") -> bool:
+        return self.result_path(task, model_id, excerpt_id, variant).exists()
 
-    def load(self, task: str, model_id: str, excerpt_id: str) -> dict[str, Any] | None:
-        path = self.result_path(task, model_id, excerpt_id)
+    def load(
+        self, task: str, model_id: str, excerpt_id: str, variant: str = ""
+    ) -> dict[str, Any] | None:
+        path = self.result_path(task, model_id, excerpt_id, variant)
         if not path.exists():
             return None
         return json.loads(path.read_text(encoding="utf-8"))
 
-    def store(self, task: str, model_id: str, excerpt_id: str, payload: dict[str, Any]) -> Path:
+    def store(
+        self,
+        task: str,
+        model_id: str,
+        excerpt_id: str,
+        payload: dict[str, Any],
+        variant: str = "",
+    ) -> Path:
         """Atomically write one result; no-op if already present (resume)."""
-        path = self.result_path(task, model_id, excerpt_id)
+        path = self.result_path(task, model_id, excerpt_id, variant)
         if path.exists():
             return path
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -77,9 +87,28 @@ class BenchCache:
             return None
         return json.loads(path.read_text(encoding="utf-8"))
 
-    def iter_results(self, task: str, model_id: str) -> list[dict[str, Any]]:
-        """All stored per-excerpt results for one (task, model), sorted by excerpt id."""
+    def iter_results(
+        self, task: str, model_id: str, variant: str | None = ""
+    ) -> list[dict[str, Any]]:
+        """Stored per-excerpt results for one (task, model[, variant]).
+
+        ``variant=""`` reads only plain ``<excerpt_id>.json`` files (variant
+        files carry a ``--`` in their name and are excluded); a specific
+        ``variant`` reads only ``<excerpt_id>--<variant>.json``; ``None`` reads
+        ALL result files of the model (used when aggregating across variants,
+        e.g. per-track stem cells).
+        """
         folder = self.root / "results" / task / model_id
         if not folder.exists():
             return []
-        return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(folder.rglob("*.json"))]
+        results = []
+        for path in sorted(folder.rglob("*.json")):
+            if variant is None:
+                pass  # all files, variants included
+            elif variant:
+                if not path.name.endswith(f"--{variant}.json"):
+                    continue
+            elif "--" in path.stem:
+                continue
+            results.append(json.loads(path.read_text(encoding="utf-8")))
+        return results
