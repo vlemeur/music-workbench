@@ -18,5 +18,5 @@ def test_app_renders_without_exception() -> None:
     at.run()
     assert not at.exception
     tab_labels = [tab.label for tab in at.tabs]
-    assert "Transcription" in tab_labels
-    assert "Partition" in tab_labels
+    assert "Stem separation" in tab_labels
+    assert "Analysis" in tab_labels

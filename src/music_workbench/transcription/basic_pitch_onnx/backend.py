@@ -38,7 +38,7 @@ class BasicPitchOnnxBackend:
     """
 
     name = "basic-pitch-onnx"
-    label = "Rapide (Basic Pitch ONNX) — sans prérequis"
+    label = "Fast (Basic Pitch ONNX) — no prerequisites"
     requires_token = False
 
     def __init__(
@@ -87,14 +87,14 @@ class BasicPitchOnnxBackend:
 
         cached = load_cached(midi_path, path, self.name, self.model_repo_id, conditioning)
         if cached is not None:
-            reporter.finish("Résultat existant rechargé (cache)")
+            reporter.finish("Existing result reloaded (cache)")
             return cached
 
-        reporter.report(0.0, "Vérification du checkpoint ONNX…")
+        reporter.report(0.0, "Checking ONNX checkpoint…")
         model_path = self._ensure_checkpoint()
-        reporter.report(0.05, "Chargement du modèle…")
+        reporter.report(0.05, "Loading model…")
         model = OnnxModel(model_path)
-        reporter.report(0.1, "Inférence Basic Pitch…")
+        reporter.report(0.1, "Basic Pitch inference…")
         _model_output, midi_data, note_events = predict(path, model)
 
         notes = [
@@ -108,7 +108,7 @@ class BasicPitchOnnxBackend:
             for start, end, pitch, amplitude, _pitch_bend in note_events
         ]
 
-        reporter.report(0.9, "Écriture du MIDI…")
+        reporter.report(0.9, "Writing MIDI…")
         midi_data.write(str(midi_path))
 
         result = TranscriptionResult(

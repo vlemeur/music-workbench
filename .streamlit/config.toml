@@ -1,0 +1,88 @@
+# Music Workbench — cyberpunk theme.
+# Inspired by the "cyberpunk" theme from jmedia65/awesome-streamlit-themes
+# (https://github.com/jmedia65/awesome-streamlit-themes).
+# Dark and light variants are both defined ([theme.dark] / [theme.light]) so
+# viewers can switch via the app menu (⋮ → Settings → Appearance:
+# System / Light / Dark); "System" follows the OS preference.
+
+[server]
+# Required to serve the custom fonts below from the static folder.
+enableStaticServing = true
+
+# Custom fonts served from src/music_workbench/ui/static/ (next to app.py),
+# URL prefix is /app/static. Both fonts are OFL-licensed — see licenses/fonts/.
+[[theme.fontFaces]]
+family = "Orbitron"
+url = "app/static/Orbitron-Regular.ttf"
+style = "normal"
+weight = 400
+
+[[theme.fontFaces]]
+family = "Orbitron"
+url = "app/static/Orbitron-Medium.ttf"
+style = "normal"
+weight = 500
+
+[[theme.fontFaces]]
+family = "Orbitron"
+url = "app/static/Orbitron-SemiBold.ttf"
+style = "normal"
+weight = 600
+
+[[theme.fontFaces]]
+family = "Orbitron"
+url = "app/static/Orbitron-Bold.ttf"
+style = "normal"
+weight = 700
+
+[[theme.fontFaces]]
+family = "Orbitron"
+url = "app/static/Orbitron-ExtraBold.ttf"
+style = "normal"
+weight = 800
+
+[[theme.fontFaces]]
+family = "SourceCodePro"
+url = "app/static/SourceCodePro-Regular.ttf"
+style = "normal"
+weight = 400
+
+[[theme.fontFaces]]
+family = "SourceCodePro"
+url = "app/static/SourceCodePro-Bold.ttf"
+style = "normal"
+weight = 700
+
+[theme]
+# Shared cyberpunk accents — apply in both light and dark mode.
+primaryColor = "#ff0080"             # hot pink/magenta — classic synthwave
+linkColor = "#ff0080"
+borderColor = "#ff6b00"              # electric orange borders
+showWidgetBorder = true
+baseRadius = "0.2rem"                # sharp, angular corners — very 80s
+font = "Orbitron"                    # futuristic sci-fi body text
+headingFont = "Orbitron"
+codeFont = "SourceCodePro"           # monospace, hacker-terminal feel
+showSidebarBorder = true
+
+# 🌆 Dark mode — the original cyberpunk palette (synthwave).
+[theme.dark]
+backgroundColor = "#0a0a0f"          # deep dark purple-black
+secondaryBackgroundColor = "#1a1a2e" # dark navy with purple tint
+textColor = "#e3e657"                # neon cyan — retro terminal
+codeBackgroundColor = "#16213e"      # dark blue-purple code blocks
+
+[theme.dark.sidebar]
+backgroundColor = "#16213e"          # darker blue-purple
+secondaryBackgroundColor = "#1a1a2e"
+
+# ☀️ Light mode — same neon accents on a light lavender background.
+[theme.light]
+backgroundColor = "#f4f0fb"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#1a1a2e"                # deep navy text
+codeBackgroundColor = "#e7ddf7"
+
+[theme.light.sidebar]
+backgroundColor = "#e7ddf7"
+secondaryBackgroundColor = "#f4f0fb"

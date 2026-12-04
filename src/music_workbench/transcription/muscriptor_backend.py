@@ -37,7 +37,7 @@ class MuScriptorBackend:
     """
 
     name = "muscriptor"
-    label = "Qualité (MuScriptor) — modèle medium par défaut"
+    label = "Quality (MuScriptor) — medium model by default"
     requires_token = True
 
     def __init__(self, model: str = DEFAULT_MUSCRIPTOR_MODEL) -> None:
@@ -86,7 +86,7 @@ class MuScriptorBackend:
 
         cached = load_cached(midi_path, path, self.name, model_id, conditioning)
         if cached is not None:
-            reporter.finish("Résultat existant rechargé (cache)")
+            reporter.finish("Existing result reloaded (cache)")
             return cached
 
         try:
@@ -115,12 +115,12 @@ class MuScriptorBackend:
             # No token: fail BEFORE any download attempt.
             raise MuscriptorTokenMissingError(self.model)
 
-        reporter.report(0.0, f"Chargement du modèle {self.model}…")
+        reporter.report(0.0, f"Loading model {self.model}…")
         try:
             model = TranscriptionModel.load_model(self.model)
         except ModelDownloadError as e:
             raise MuscriptorGatedError(self.model, cause=str(e)) from e
-        reporter.report(0.02, "Modèle chargé — transcription…")
+        reporter.report(0.02, "Model loaded — transcribing…")
 
         # Consume the event stream once: ProgressEvent drives the mandatory
         # progress reporting (completed/total chunks), note events are collected.
@@ -146,7 +146,7 @@ class MuScriptorBackend:
                 )
         notes.sort(key=lambda n: (n.onset, n.pitch))
 
-        reporter.report(0.98, "Écriture du MIDI…")
+        reporter.report(0.98, "Writing MIDI…")
         midi_path.write_bytes(model.events_to_midi_bytes(iter(events)))
 
         result = TranscriptionResult(

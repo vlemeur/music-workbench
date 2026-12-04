@@ -261,7 +261,7 @@ def run_demucs(
 
     if all(path.exists() for path in existing):
         logger.info("⏭️  Skipping '%s': stems already exist for model %s.", file_path.name, model)
-        reporter.finish("Stems existants rechargés (cache)")
+        reporter.finish("Existing stems reloaded (cache)")
         return stem_dir
 
     # Guard: demucs-infer stability requires a decodable WAV input; non-WAV
@@ -274,7 +274,7 @@ def run_demucs(
         return None
 
     logger.info("🔍 Separating '%s' with model %s", file_path.name, model)
-    reporter.report(0.05, f"Chargement du modèle {model}…")
+    reporter.report(0.05, f"Loading model {model}…")
 
     if two_stems:
         logger.warning(
@@ -307,15 +307,15 @@ def run_demucs(
             jobs=0,
             progress=False,
         )
-        reporter.report(0.1, "Séparation Demucs en cours…")
+        reporter.report(0.1, "Demucs separation in progress…")
         _, separated = separator.separate_audio_file(wav_path)
         sample_rate = int(separator.samplerate)
 
-        reporter.report(0.9, "Écriture des stems…")
+        reporter.report(0.9, "Writing stems…")
         stem_dir.mkdir(parents=True, exist_ok=True)
         for stem_name, waveform in separated.items():
             _save_stem_waveform(stem_dir / f"{stem_name}.wav", waveform, sample_rate)
-        reporter.report(0.97, "Finalisation…")
+        reporter.report(0.97, "Finalizing…")
     except Exception as exc:
         logger.exception(
             "❌ Failed to process %s with model %s via demucs-infer Python API: %s",

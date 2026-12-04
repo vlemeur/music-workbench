@@ -613,7 +613,7 @@ def predict_chords_from_wave(
         raise FileNotFoundError(f"Input file not found: {input_wav}")
 
     output_lab.parent.mkdir(parents=True, exist_ok=True)
-    reporter.report(0.05, f"Détection d'accords ({method})…")
+    reporter.report(0.05, f"Chord detection ({method})…")
 
     try:
         if method == "madmom":
@@ -623,7 +623,7 @@ def predict_chords_from_wave(
         else:
             raise ValueError(f"Unsupported chord backend: {method}")
 
-        reporter.report(0.85, "Post-traitement (slash chords)…")
+        reporter.report(0.85, "Post-processing (slash chords)…")
         _apply_bass_slash_chords(output_lab=output_lab, analysis_wav=input_wav, bass_wav=bass_wav)
         logger.info("✅ Chord predictions saved to: %s", output_lab)
     except subprocess.CalledProcessError as exc:

@@ -18,7 +18,7 @@ from music_workbench.score.model import ScoreOptions
 from music_workbench.transcription.models import Note, TranscriptionResult
 
 GENERIC_PART_NAME = "Transcription"
-CHORDS_PART_NAME = "Accords"
+CHORDS_PART_NAME = "Chords"
 
 # Max simultaneous notes above which the engraving is flagged as dense.
 DENSE_POLYPHONY_THRESHOLD = 6
@@ -51,11 +51,14 @@ def build_score(
 
     if options.quantize:
         warnings.append(
-            "Quantification par défaut (grille de 120 BPM, pas de 1/16) : "
-            "le TranscriptionResult ne fournit pas de beat grid."
+            "Default quantization (120 BPM grid, 1/16 step): "
+            "the TranscriptionResult provides no beat grid."
         )
     else:
-        warnings.append("Notes non quantifiées : durées brutes de la transcription.")
+        warnings.append(
+            "Unquantized note durations: raw durations from the transcription "
+            "(onsets are still snapped to the 1/16 grid so the engraving stays exportable)."
+        )
 
     score = m21stream.Score()
     groups = notes_by_instrument(result)
@@ -70,7 +73,7 @@ def build_score(
         part_names = sorted(groups)
         grouped = groups
         if "unknown" in grouped:
-            warnings.append("Instrument 'unknown' regroupé dans la portée générique.")
+            warnings.append("Instrument 'unknown' grouped into the generic staff.")
 
     dropped = 0
     for part_name in part_names:
@@ -79,10 +82,11 @@ def build_score(
         part.insert(0, m21key.Key(tonic_name, mode))
         part.insert(0, m21meter.TimeSignature(options.time_signature))
         for n in grouped[part_name]:
-            onset = n.onset
+            # Onsets are always snapped to the grid: arbitrary onsets would make
+            # makeMeasures emit rests of unexportable duration (e.g. "2048th").
+            onset = round(n.onset / step) * step
             offset = n.offset
             if options.quantize:
-                onset = round(onset / step) * step
                 offset = round(offset / step) * step
                 if offset - onset < step:
                     dropped += 1
@@ -96,24 +100,31 @@ def build_score(
             part.insert(onset, m21n)
         score.insert(0, part)
     if dropped:
-        warnings.append(f"{dropped} note(s) ignorée(s) : durée nulle après quantification.")
+        warnings.append(f"{dropped} note(s) dropped: zero duration after quantization.")
 
-    # Lead-sheet chord grid above the staves.
+    # Lead-sheet chord grid above the staves. Segment boundaries are snapped to
+    # the grid and made non-overlapping: raw .lab timings would leave gaps that
+    # makeMeasures fills with rests too short for MusicXML export ("2048th").
     if options.include_chords and chords:
         chord_part = m21stream.Part()
         chord_part.partName = CHORDS_PART_NAME
         unknown_labels: list[str] = []
-        for seg in chords:
+        prev_end = 0.0
+        for seg in sorted(chords, key=lambda s: s.start_s):
+            start = max(round(seg.start_s / step) * step, prev_end)
+            end = max(round(seg.end_s / step) * step, start + step)
             try:
                 cs = m21harmony.ChordSymbol()
                 cs.figure = seg.label
-                cs.quarterLength = max((seg.end_s - seg.start_s) / beat, 0.25)
-                chord_part.insert(seg.start_s, cs)
+                cs.quarterLength = (end - start) / beat
+                chord_part.insert(start, cs)
             except Exception:
                 unknown_labels.append(seg.label)
+            else:
+                prev_end = end
         if unknown_labels:
             warnings.append(
-                f"Accords non reconnus ignorés : {', '.join(sorted(set(unknown_labels)))}."
+                f"Unrecognized chords ignored: {', '.join(sorted(set(unknown_labels)))}."
             )
         score.insert(0, chord_part)
 
@@ -125,7 +136,7 @@ def build_score(
         max_simul = max(max_simul, simul)
     if max_simul > DENSE_POLYPHONY_THRESHOLD:
         warnings.append(
-            f"Polyphonie dense ({max_simul} notes simultanées) : la gravure peut être illisible."
+            f"Dense polyphony ({max_simul} simultaneous notes): the engraving may be hard to read."
         )
 
     score.makeMeasures(inPlace=True)

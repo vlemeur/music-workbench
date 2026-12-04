@@ -88,6 +88,47 @@ def test_chord_grid_rendered_in_musicxml(tmp_path: Path) -> None:
     assert xml.count("<harmony") == 2
 
 
+def test_chord_grid_with_jittery_segments_still_exports(tmp_path: Path) -> None:
+    # Raw .lab timings (near-zero gaps, off-grid boundaries) must not produce
+    # rests too short for MusicXML export ("2048th" crash).
+    chords = [
+        ChordSegment(0.0, 0.001, "C"),
+        ChordSegment(0.001, 0.002, "C"),
+        ChordSegment(2.97, 2.971, "G7"),
+        ChordSegment(5.94, 6.5, "Am"),
+        # A 2 ms gap between symbols made the old raw-boundary logic emit a
+        # "2048th" rest, which MusicXML cannot export (crash in measure N).
+        ChordSegment(10.0, 11.0, "C"),
+        ChordSegment(11.002, 12.0, "G7"),
+    ]
+    sr = score_from_transcription(
+        _result(_c_major_notes()),
+        chords=chords,
+        options=ScoreOptions(key="C major", include_chords=True),
+        output_dir=tmp_path,
+        progress=lambda f, m: None,
+    )
+    assert sr.musicxml_path.exists()
+    assert "<harmony" in sr.musicxml_path.read_text()
+
+
+def test_unquantized_jittery_onsets_still_export(tmp_path: Path) -> None:
+    notes = [
+        Note(pitch=60, onset=0.0, offset=0.05, instrument="unknown"),
+        Note(pitch=62, onset=0.001, offset=0.06, instrument="unknown"),
+        Note(pitch=64, onset=2.999, offset=3.4, instrument="unknown"),
+    ]
+    sr = score_from_transcription(
+        _result(notes),
+        options=ScoreOptions(key="C major", quantize=False),
+        output_dir=tmp_path,
+        progress=lambda f, m: None,
+    )
+    assert sr.musicxml_path.exists()
+    parsed = converter.parse(str(sr.musicxml_path))
+    assert len(list(parsed.recurse().notes)) == 3
+
+
 def test_grouping_by_instrument(tmp_path: Path) -> None:
     notes = [
         Note(pitch=60, onset=0.0, offset=1.0, instrument="acoustic_piano"),
@@ -183,7 +224,7 @@ def test_quantization_warning_when_no_beat_grid(tmp_path: Path) -> None:
         output_dir=tmp_path,
         progress=lambda f, m: None,
     )
-    assert any("Quantification" in w for w in sr.warnings)
+    assert any("quantization" in w.lower() for w in sr.warnings)
 
 
 def test_progress_is_mandatory_and_reaches_100_percent(tmp_path: Path) -> None:
@@ -211,7 +252,7 @@ def test_score_cache_hit_skips_rebuild(tmp_path: Path) -> None:
     second = score_from_transcription(result, options=options, output_dir=tmp_path, progress=cb2)
     assert second.musicxml_path == first.musicxml_path
     assert any("cache" in w.lower() for w in second.warnings)
-    assert calls2[-1] == (1.0, "Partition rechargée depuis le cache")
+    assert calls2[-1] == (1.0, "Score reloaded from cache")
 
 
 def test_score_cache_miss_on_changed_options(tmp_path: Path) -> None:
