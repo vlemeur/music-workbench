@@ -1,13 +1,14 @@
 # 📈 Benchmarks
 
-Technical benchmark documentation for Music Workbench: metrics, protocols and
-results. For usage of the app itself, see the [main README](../../README.md).
+Technical benchmark documentation for Music Workbench: metric definitions and
+published references. For usage of the app itself, see the [main README](../../README.md).
 
-All benchmark scripts are heavy (model weights, datasets, GPU-scale compute)
-and must be run by the user, never from an agent session (see
-[AGENTS.md](../../AGENTS.md)). Raw JSON reports live in this directory
-(`docs/bench/`); datasets, weights and stem caches land under the git-ignored
-`.cache/`.
+The only decision benchmark is the manifest-level one in
+[**separation.md**](separation.md) (results under the git-ignored
+`.workspace/bench/`). All benchmark runs are heavy (model weights, datasets,
+GPU-scale compute) and must be launched by the user, never from an agent
+session (see [AGENTS.md](../../AGENTS.md)); datasets, weights and caches land
+under the git-ignored `.cache/`.
 
 ---
 
@@ -56,18 +57,34 @@ where $t_{\mathrm{wall}}$ is the measured wall-clock time of the separation
 call and $t_{\mathrm{audio}}$ the duration of the input audio.
 $\mathrm{RTF} < 1$ means faster than real time.
 
-### CSR — chord symbol recall (chord benchmarks)
+### Label agreement — exact-label frame accuracy (chord benchmarks)
 
 For chord detection, `scripts/bench_chords.py` reports per-backend runtime and
 label statistics; label agreement between two annotations is the exact-label
 frame accuracy, sampled every $\Delta t = 0.1$ s:
 
 $$
-\mathrm{CSR} = \frac{N_{\mathrm{match}}}{N_{\mathrm{total}}}
+\mathrm{LA} = \frac{N_{\mathrm{match}}}{N_{\mathrm{total}}}
 $$
 
 with $N_{\mathrm{match}}$ the number of frames where predicted and reference
 labels are identical and $N_{\mathrm{total}}$ the total number of frames.
+This is a local agreement metric, **not** the standard chord symbol recall.
+
+### CSR — chord symbol recall (via `mir_eval.chord`, chord decision bench C2)
+
+The standard CSR samples both annotations per segment (majority label) and
+compares them, with variants Exact / MajMin / Mirel2010 etc., as implemented by
+`mir_eval.chord`:
+
+$$
+\mathrm{CSR} = \frac{N_{\mathrm{match}}}{N_{\mathrm{total}}}
+$$
+
+with $N_{\mathrm{match}}$ the number of segments whose predicted and reference
+labels agree under the chosen variant. The chord decision benchmark (C2) will
+report CSR via `mir_eval.chord`; the local frame-accuracy metric above is only
+a quick runtime/statistics aid for `just bench-chords` and is not CSR.
 
 ---
 
@@ -89,67 +106,19 @@ Links to the papers; these are not produced by this repo:
   Madmom DeepChroma is the historical baseline
   ([madmom](https://github.com/CPJKU/madmom)).
 - **Why these models**: BS-RoFormer (vendored MSST forward) is the default
-  backend and model: the 6-stem MVSep checkpoint won the MoisesDB 60 s
-  benchmark below on every named stem, piano included (14.4 dB vs 4.5 dB
-  for htdemucs_6s). Demucs v4 (`htdemucs`, `htdemucs_ft`, `htdemucs_6s`) stays
-  available as a faster alternative (RTF ≈ 0.13–0.47 vs ≈ 1.1 on MPS) via
+  backend and model, per the manifest-level decision benchmark in
+  [separation.md](separation.md) (N=12 MoisesDB + 10 MAESTRO control): the
+  6-stem MVSep checkpoint wins on every shared stem (macro SDR 9.34 dB, RTF
+  ≈ 1.2 on MPS). Demucs v4 (`htdemucs`, `htdemucs_ft`, `htdemucs_6s`) stays
+  available as a faster alternative (RTF ≈ 0.3 on MPS, −4 dB macro) via
   demucs-infer, in-process. ChordMini is the current large-vocabulary chord
   SOTA with usable weights; Madmom is kept as a reference baseline.
 
 ---
 
-## Reproducing locally
+## Local tools
 
-### All separation models on a 60 s MoisesDB excerpt — `just bench-stems`
-
-The excerpt is persisted in the repo as lossless FLAC (WAV is git-ignored
-repo-wide): `bench/moisesdb_excerpt/` = 60 s cut from the middle of
-"The Best In Me" (Firefly, bossa nova) from MoisesDB v0.1 track
-`0e0d57cd-8662-4091-86d4-ed3e35d04ef6` (233 s, 44.1 kHz stereo), with
-`provenance.json` (track id, offset 86.66 s, sha256 of the source mixture).
-~16 MB total.
-
-```bash
-just bench-stems                 # all 5 models, 60 s excerpt, auto device (MPS on macOS)
-just bench-stems --seconds 30    # shorter excerpt (cut on the fly into .cache/bench/)
-just bench-stems --models htdemucs_6s,mvsep_bs_roformer_6stem
-```
-
-For each model (htdemucs, htdemucs_ft, htdemucs_6s, BS-RoFormer 4-stem,
-BS-RoFormer 6-stem MVSep): separate the excerpt, SDR per stem vs the MoisesDB
-ground truth (museval BSS Eval v4; `other` = residual of the mix minus the
-named stems; **piano SDR highlighted**), wall time and real-time factor.
-Prints a markdown table, writes [`bench_stems_moisesdb.json`](bench_stems_moisesdb.json).
-
-**Results** (Apple Silicon MPS, 60 s excerpt, museval BSS Eval v4; raw data in
-`bench_stems_moisesdb.json`):
-
-| model | vocals | drums | bass | guitar | **piano** | other | mean SDR | RTF |
-|---|---|---|---|---|---|---|---|---|
-| htdemucs | 12.53 | 13.87 | 9.98 | – | – | 9.88 | 11.56 | 0.134 |
-| htdemucs_ft | 13.45 | 14.35 | 10.06 | – | – | 10.34 | 12.05 | 0.470 |
-| htdemucs_6s | 12.85 | 13.74 | 10.07 | 0.84 | **4.47** | -8.57 | 5.57 | 0.133 |
-| bs_roformer_4stem | 16.97 | 14.02 | 10.16 | – | – | 12.43 | 13.39 | 1.054 |
-| **bs_roformer_6stem** | **17.95** | 12.03 | **12.66** | **10.90** | **14.44** | -24.54 | 7.24 | 1.113 |
-
-Piano SDR per model: htdemucs = n/a (4 stems), htdemucs_ft = n/a (4 stems),
-htdemucs_6s = 4.47 dB, bs_roformer_4stem = n/a (4 stems),
-**bs_roformer_6stem = 14.44 dB**.
-
-**Conclusion: `mvsep_bs_roformer_6stem` is the default model.** It wins on
-every named stem that matters here — vocals 17.95 dB (+1.0 dB over the 4-stem,
-+4.5 dB over the best Demucs), bass 12.66 dB, guitar 10.90 dB, and piano
-14.44 dB (3.2x the htdemucs_6s piano SDR in linear terms). Its low mean SDR is
-an artifact: the `other` reference is the mix residual, which still contains
-the track's percussion stem, and neither 6-stem model has a percussion output
-(htdemucs_6s shows the same effect at -8.57 dB). Trade-off: BS-RoFormer runs
-at RTF ≈ 1.1 on MPS (slower than real time) vs ≈ 0.13–0.47 for Demucs.
-
-Reference point from the vendored-forward validation: on a MUSDB18 7 s
-excerpt, the 4-stem checkpoint scored vocals 13.2 dB / drums 9.5 dB SDR, and
-the forward is bit-identical to upstream MSST in the same environment.
-
-### Chord detection backends — `just bench-chords`
+### Chord detection backends — `just bench-chords` (superseded by the C2 chord bench)
 
 ```bash
 just bench-chords song.wav                          # all backends
@@ -157,5 +126,7 @@ just bench-chords song.wav --backend madmom --backend chordmini_btc
 ```
 
 Runs each chord backend on one WAV and prints runtime, segment count and
-unique-label count per backend (see `compute_chord_label_agreement` in
-`src/music_workbench/chords/benchmark.py` for the CSR-style label agreement).
+unique-label count per backend (exact-label frame agreement, see the metrics
+section above — not CSR). Kept as a quick runtime/statistics tool; the chord
+**decision** benchmark (C2) will replace it and report CSR via
+`mir_eval.chord`.

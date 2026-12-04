@@ -2,8 +2,8 @@
 
 - ``sdr_museval_db``: BSS Eval v4 via museval (the reference implementation used
   by the existing docs/bench/benchmarks.md numbers). museval is not a locked
-  dependency: it is provided at run time via ``uv run --with museval`` (same
-  pattern as ``just bench-stems``), hence the lazy import.
+  dependency: it is provided at run time via ``uv run --with museval`` (as the
+  ``just bench-separation`` recipe does), hence the lazy import.
 - ``sdr_mireval_db``: same SDR definition via mir_eval (locked dependency),
   used as a cross-check and for tasks where museval is not wanted.
 

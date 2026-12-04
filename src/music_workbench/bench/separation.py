@@ -134,7 +134,6 @@ def aggregate_model(model: ModelSpec, manifest: Manifest, cache: BenchCache) -> 
     """Aggregate cached per-excerpt results for one model: per-stem mean/median/N
     plus the macro mean over comparable stems only."""
     results = cache.iter_results("separation", model.model_id)
-    by_excerpt = {r["excerpt_id"]: r for r in results}
     per_stem: dict[str, dict[str, Any]] = {}
     ref_stems = MOISESDB_REF_STEMS
     for stem in ref_stems:
@@ -149,14 +148,12 @@ def aggregate_model(model: ModelSpec, manifest: Manifest, cache: BenchCache) -> 
     # (cells a model cannot produce are excluded, never imputed), then
     # aggregated over excerpts. MAESTRO excerpts only carry the piano stem and
     # are a control, so they stay out of the MoisesDB macro mean.
+    # Macro mean over the CACHED moisesdb results (not the manifest of the
+    # current run: a partial rerun must not erase the full-manifest aggregate).
     per_excerpt_macro = [
-        float(
-            np.nanmean(
-                [by_excerpt[e.id]["sdr"][s] for s in comparable if s in by_excerpt[e.id]["sdr"]]
-            )
-        )
-        for e in manifest.by_dataset("moisesdb")
-        if e.id in by_excerpt
+        float(np.nanmean([r["sdr"][s] for s in comparable if s in r.get("sdr", {})]))
+        for r in results
+        if r.get("dataset") == "moisesdb"
     ]
     macro = aggregate(per_excerpt_macro)
     keys = [r["keys_bonus_sdr_vs_piano"] for r in results if "keys_bonus_sdr_vs_piano" in r]

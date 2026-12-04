@@ -26,15 +26,24 @@ def _fmt(value: float | None) -> str:
 def render_results_markdown(aggregates: dict[str, dict[str, Any]]) -> str:
     """Markdown tables for the aggregate dict produced by separation.aggregate_model."""
     lines = [
-        "| model | " + " | ".join(MOISESDB_REF_STEMS) + " | macro mean | N | mean RTF |",
-        "|---|" + "---|" * (len(MOISESDB_REF_STEMS) + 4),
+        "| model | "
+        + " | ".join(MOISESDB_REF_STEMS)
+        + " | macro mean | N (macro, MoisesDB) | N cells | mean RTF |",
+        # columns: model + stems + macro + N macro + N cells + RTF
+        "|" + "---|" * (1 + len(MOISESDB_REF_STEMS) + 4),
     ]
     for model_id, agg in aggregates.items():
         cells = [model_id]
         for stem in MOISESDB_REF_STEMS:
             stem_agg = agg.get("per_stem", {}).get(stem, {})
             cells.append(_fmt(stem_agg.get("mean")))
-        cells.append(_fmt(agg.get("macro_mean_comparable_stems", {}).get("mean")))
+        macro = agg.get("macro_mean_comparable_stems", {})
+        cells.append(_fmt(macro.get("mean")))
+        # A model run only on MAESTRO has no MoisesDB stems: say it in the row.
+        if macro.get("n") == 0:
+            cells.append("N/A (MAESTRO only)")
+        else:
+            cells.append(str(macro.get("n", 0)))
         cells.append(str(agg.get("n_excerpts", 0)))
         cells.append(_fmt(agg.get("rtf", {}).get("mean")))
         lines.append("| " + " | ".join(cells) + " |")
@@ -53,9 +62,9 @@ def render_results_markdown(aggregates: dict[str, dict[str, Any]]) -> str:
         lines += [
             "",
             f"Bonus — `{KEYS_BONUS['model_stem']}` stem of {KEYS_BONUS['model_id']} vs the "
-            f"MoisesDB `{KEYS_BONUS['reference_stem']}` reference (excerpts with an active piano "
-            f"stem): mean {_fmt(keys[0]['mean'])} dB, median {_fmt(keys[0]['median'])} dB, "
-            f"N={keys[0]['n']}.",
+            f"`{KEYS_BONUS['reference_stem']}` reference on MAESTRO piano-solo excerpts "
+            f"(reference = the mixture itself): mean {_fmt(keys[0]['mean'])} dB, "
+            f"median {_fmt(keys[0]['median'])} dB, N={keys[0]['n']}.",
         ]
     return "\n".join(lines)
 
@@ -63,7 +72,15 @@ def render_results_markdown(aggregates: dict[str, dict[str, Any]]) -> str:
 def update_doc(doc_path: Path, aggregates: dict[str, dict[str, Any]]) -> None:
     """Replace the marked results region of ``doc_path`` with fresh tables."""
     text = doc_path.read_text(encoding="utf-8")
-    block = f"{RESULTS_START}\n{render_results_markdown(aggregates)}\n{RESULTS_END}"
+    # Blank lines around the table are required: directly after an HTML
+    # comment, CommonMark does not parse the pipes as a table.
+    # A lead-in sentence between the marker and the table: some renderers
+    # glue an HTML comment to the following block and fail to parse the table.
+    block = (
+        f"{RESULTS_START}\n\n"
+        "Auto-generated from `.workspace/bench/aggregates/` — do not edit by hand.\n\n"
+        f"{render_results_markdown(aggregates)}\n\n{RESULTS_END}"
+    )
     if RESULTS_START in text and RESULTS_END in text:
         before, rest = text.split(RESULTS_START, 1)
         _old, after = rest.split(RESULTS_END, 1)

@@ -92,12 +92,14 @@ demucs-infer downloads them automatically on first use.
 
 ## 📈 Benchmarks
 
-Metric definitions (SDR / SIR / SAR / RTF / CSR in LaTeX), protocols, results
-and raw JSON reports: [**docs/bench/benchmarks.md**](docs/bench/benchmarks.md).
+Metric definitions (SDR / SIR / SAR / RTF, CSR per `mir_eval.chord`) and
+published references: [**docs/bench/benchmarks.md**](docs/bench/benchmarks.md).
+The decision benchmark for the separation backend (manifest, N=12 MoisesDB +
+10 MAESTRO) is [**docs/bench/separation.md**](docs/bench/separation.md).
 
 ```bash
-just bench-stems               # all separation models on a 60 s MoisesDB excerpt (SDR per stem + RTF)
-just bench-chords song.wav     # chord-detection backends on one file
+just bench-separation          # decision bench: 6 models x manifest, resumable (heavy, user-run)
+just bench-chords song.wav     # chord-detection backends on one file (superseded by the C2 chord bench)
 ```
 
 ## 🛠️ Development
