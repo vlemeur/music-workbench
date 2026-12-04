@@ -33,7 +33,7 @@ def run_split(
     """
     reporter = ProgressReporter(progress)
     output_dir.mkdir(parents=True, exist_ok=True)
-    reporter.report(0.0, "Préparation de la séparation…")
+    reporter.report(0.0, "Preparing separation…")
     if backend == "bs-roformer":
         result = run_bs_roformer(
             file_path=audio_path,
@@ -42,7 +42,7 @@ def run_split(
             device=device,
             # bs-roformer reports per-chunk fractions; adapt to (fraction, message).
             progress_callback=lambda f: reporter.report(
-                0.02 + 0.96 * f, f"Séparation BS-RoFormer ({f:.0%})"
+                0.02 + 0.96 * f, f"BS-RoFormer separation ({f:.0%})"
             ),
         )
     elif backend == "demucs":

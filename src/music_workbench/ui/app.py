@@ -62,6 +62,7 @@ from music_workbench.separation import (
 )
 from music_workbench.separation.bs_roformer_backend import missing_prerequisites
 from music_workbench.separation.workspace import list_stems_wav, read_stems, run_split, zip_stems
+from music_workbench.ui.theme import inject_ui_tweaks, render_theme_toggle
 
 APP_TITLE: str = "🎵 Music Workbench"
 
@@ -562,6 +563,8 @@ def _render_sidebar() -> tuple[str, str, str, str]:
         The selected separation backend, model, active workspace, and chord backend.
     """
     with st.sidebar:
+        render_theme_toggle()
+        st.markdown("---")
         st.header("Navigation")
         active_workspace = st.radio(
             "Workspace",
@@ -2447,10 +2450,10 @@ def _render_transcription_tab() -> None:
             index=list(MUSCRIPTOR_MODELS).index("medium"),
         )
         if stem_name is not None and st.checkbox(
-            f"Conditionner sur l'instrument du stem « {stem_name} »", value=True
+            f'Condition on the stem instrument "{stem_name}"', value=True
         ):
             conditioning = mt3_groups_for_stem(stem_name)
-            st.caption(f"Conditionnement MT3: {', '.join(conditioning)}")
+            st.caption(f"MT3 conditioning: {', '.join(conditioning)}")
 
     if not st.button("🎵 Transcribe", type="primary"):
         return
@@ -2460,7 +2463,7 @@ def _render_transcription_tab() -> None:
     else:
         backend = get_backend(backend_id)
 
-    with st.status("Transcription en cours…", expanded=True):
+    with st.status("Transcription in progress…", expanded=True):
         on_progress = _make_progress_ui()
         try:
             result = backend.transcribe(audio_path, conditioning=conditioning, progress=on_progress)
@@ -2473,7 +2476,7 @@ def _render_transcription_tab() -> None:
     st.session_state[SESSION_KEY_TRANSCRIPTION_RESULT] = result
 
     result = st.session_state[SESSION_KEY_TRANSCRIPTION_RESULT]
-    st.success(f"{len(result.notes)} notes détectées — MIDI : `{result.midi_path}`")
+    st.success(f"{len(result.notes)} notes detected — MIDI: `{result.midi_path}`")
     if result.midi_path is not None and result.midi_path.exists():
         st.download_button(
             "⬇️ Download MIDI",
@@ -2536,48 +2539,46 @@ def _render_partition_tab() -> None:
 
     result = st.session_state.get(SESSION_KEY_TRANSCRIPTION_RESULT)
     if result is None:
-        st.info("Transcrivez d'abord un morceau dans l'onglet « Transcription ».")
+        st.info('Transcribe a track first in the "Transcription" tab.')
         return
 
     st.caption(
-        f"Source : `{result.source.name}` — {len(result.notes)} notes — "
-        f"backend « {result.backend} »"
+        f'Source: `{result.source.name}` — {len(result.notes)} notes — backend "{result.backend}"'
     )
 
-    engine_options = ["Gravure music21 (MusicXML → PDF via MuseScore 4)"]
+    engine_options = ["Engrave with music21 (MusicXML → PDF via MuseScore 4)"]
     if result.backend == "muscriptor":
         engine_options.append(
-            "Avancé : PDF par instrument + tablatures (MuScriptor, nécessite MuseScore 4)"
+            "Advanced: per-instrument PDF + tablatures (MuScriptor, requires MuseScore 4)"
         )
-    engine = st.selectbox("Moteur de gravure", engine_options)
+    engine = st.selectbox("Engraving engine", engine_options)
 
     # Key: detected value shown, editable before engraving.
     detected_key = st.session_state.get("score_detected_key", "")
-    key_choices = ["Détection auto"] + list(COMMON_KEYS)
+    key_choices = ["Auto-detect"] + list(COMMON_KEYS)
     default_idx = key_choices.index(detected_key) if detected_key in key_choices else 0
-    key_choice = st.selectbox("Tonalité", key_choices, index=default_idx)
-    time_sig = st.selectbox("Signature rythmique", ["4/4", "3/4", "2/4", "6/8"], index=0)
+    key_choice = st.selectbox("Key", key_choices, index=default_idx)
+    time_sig = st.selectbox("Time signature", ["4/4", "3/4", "2/4", "6/8"], index=0)
 
     chords_lab = _find_chords_lab()
     include_chords = st.checkbox(
-        "Inclure la grille d'accords"
-        + (f" ({chords_lab.name})" if chords_lab else " (aucun .lab trouvé)"),
+        "Include the chord grid" + (f" ({chords_lab.name})" if chords_lab else " (no .lab found)"),
         value=chords_lab is not None,
         disabled=chords_lab is None,
     )
 
-    if not st.button("📄 Générer la partition (PDF)", type="primary"):
+    if not st.button("📄 Generate the score (PDF)", type="primary"):
         return
 
     chords = read_chords_lab(chords_lab) if (include_chords and chords_lab) else None
     on_progress = _make_progress_ui()
     try:
-        with st.spinner("Gravure en cours (MuseScore peut être lent)…"):
-            if engine.startswith("Avancé"):
+        with st.spinner("Engraving in progress (MuseScore can be slow)…"):
+            if engine.startswith("Advanced"):
                 score_result = muscriptor_sheets(result, progress=on_progress)
             else:
                 options = ScoreOptions(
-                    key=None if key_choice == "Détection auto" else key_choice,
+                    key=None if key_choice == "Auto-detect" else key_choice,
                     time_signature=time_sig,
                     include_chords=include_chords and chords is not None,
                 )
@@ -2593,7 +2594,7 @@ def _render_partition_tab() -> None:
 
     score_result = st.session_state[SESSION_KEY_SCORE_RESULT]
     st.success(
-        f"Partition générée ({score_result.engine}) — tonalité {score_result.key}, "
+        f"Score generated ({score_result.engine}) — key {score_result.key}, "
         f"{score_result.time_signature}"
     )
     for warning in score_result.warnings:
@@ -2621,7 +2622,7 @@ def _render_partition_tab() -> None:
             for i, png in enumerate(render_pdf_pages(score_result.pdf_path), start=1):
                 st.image(png, caption=f"Page {i}", width="stretch")
         except Exception as exc:  # corrupt PDF must not break the tab
-            st.warning(f"Aperçu PDF indisponible ({exc}) — le téléchargement reste possible.")
+            st.warning(f"PDF preview unavailable ({exc}) — download remains available.")
     for extra in score_result.extra_files:
         if extra.suffix == ".pdf" and extra.exists():
             st.download_button(
@@ -2641,6 +2642,7 @@ def main() -> None:
     None
     """
     st.set_page_config(page_title=APP_TITLE, layout="centered")
+    inject_ui_tweaks()
     st.title(APP_TITLE)
 
     WORK_DIR.mkdir(exist_ok=True)
@@ -2653,7 +2655,7 @@ def main() -> None:
     if active_workspace == "Audio Analysis":
         st.caption("Load a track, isolate its stems, explore chords, transcribe to MIDI.")
         tab_split, tab_chords, tab_transcription, tab_partition = st.tabs(
-            ["Stem separation", "Chord detection", "Transcription", "Partition"]
+            ["Stem separation", "Chord detection", "Transcription", "Score"]
         )
         with tab_split:
             _render_split_tab(model=selected_model, backend=sep_backend)

@@ -18,7 +18,7 @@ from music_workbench.score.model import ScoreOptions
 from music_workbench.transcription.models import Note, TranscriptionResult
 
 GENERIC_PART_NAME = "Transcription"
-CHORDS_PART_NAME = "Accords"
+CHORDS_PART_NAME = "Chords"
 
 # Max simultaneous notes above which the engraving is flagged as dense.
 DENSE_POLYPHONY_THRESHOLD = 6
@@ -51,11 +51,11 @@ def build_score(
 
     if options.quantize:
         warnings.append(
-            "Quantification par défaut (grille de 120 BPM, pas de 1/16) : "
-            "le TranscriptionResult ne fournit pas de beat grid."
+            "Default quantization (120 BPM grid, 1/16 step): "
+            "the TranscriptionResult provides no beat grid."
         )
     else:
-        warnings.append("Notes non quantifiées : durées brutes de la transcription.")
+        warnings.append("Unquantized notes: raw durations from the transcription.")
 
     score = m21stream.Score()
     groups = notes_by_instrument(result)
@@ -70,7 +70,7 @@ def build_score(
         part_names = sorted(groups)
         grouped = groups
         if "unknown" in grouped:
-            warnings.append("Instrument 'unknown' regroupé dans la portée générique.")
+            warnings.append("Instrument 'unknown' grouped into the generic staff.")
 
     dropped = 0
     for part_name in part_names:
@@ -96,7 +96,7 @@ def build_score(
             part.insert(onset, m21n)
         score.insert(0, part)
     if dropped:
-        warnings.append(f"{dropped} note(s) ignorée(s) : durée nulle après quantification.")
+        warnings.append(f"{dropped} note(s) dropped: zero duration after quantization.")
 
     # Lead-sheet chord grid above the staves.
     if options.include_chords and chords:
@@ -113,7 +113,7 @@ def build_score(
                 unknown_labels.append(seg.label)
         if unknown_labels:
             warnings.append(
-                f"Accords non reconnus ignorés : {', '.join(sorted(set(unknown_labels)))}."
+                f"Unrecognized chords ignored: {', '.join(sorted(set(unknown_labels)))}."
             )
         score.insert(0, chord_part)
 
@@ -125,7 +125,7 @@ def build_score(
         max_simul = max(max_simul, simul)
     if max_simul > DENSE_POLYPHONY_THRESHOLD:
         warnings.append(
-            f"Polyphonie dense ({max_simul} notes simultanées) : la gravure peut être illisible."
+            f"Dense polyphony ({max_simul} simultaneous notes): the engraving may be hard to read."
         )
 
     score.makeMeasures(inPlace=True)

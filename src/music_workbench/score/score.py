@@ -21,11 +21,11 @@ from music_workbench.score.musescore import find_musescore, render_pdf
 from music_workbench.transcription.models import TranscriptionResult
 
 MUSESCORE_MISSING_WARNING = (
-    "MuseScore 4 introuvable (MUSESCORE_PATH, PATH, /Applications) : PDF non généré. "
-    "Installez-le avec `brew install --cask musescore` — le MusicXML reste téléchargeable."
+    "MuseScore 4 not found (MUSESCORE_PATH, PATH, /Applications): no PDF generated. "
+    "Install it with `brew install --cask musescore` — the MusicXML remains downloadable."
 )
 
-CACHE_HIT_WARNING = "Partition existante rechargée depuis le cache (mêmes entrées)."
+CACHE_HIT_WARNING = "Existing score reloaded from cache (same inputs)."
 
 
 def _cache_key(
@@ -93,10 +93,10 @@ def score_from_transcription(
     cache_key = _cache_key(result, chords, options)
     cached = _load_cached(musicxml_path, cache_key)
     if cached is not None:
-        reporter.finish("Partition rechargée depuis le cache")
+        reporter.finish("Score reloaded from cache")
         return cached
 
-    reporter.report(0.05, "Estimation de la tonalité…")
+    reporter.report(0.05, "Estimating key…")
     warnings: list[str] = []
     if options.key:
         tonic_name, mode = options.key.split()[0], options.key.split()[1]
@@ -104,19 +104,17 @@ def score_from_transcription(
         tonic_name, mode, correlation = estimate_key(result.notes)
         if correlation < AMBIGUOUS_KEY_CORRELATION:
             warnings.append(
-                f"Tonalité ambiguë (corrélation Krumhansl-Schmuckler = {correlation:.2f} "
-                f"< {AMBIGUOUS_KEY_CORRELATION}) : {tonic_name} {mode} retenu."
+                f"Ambiguous key (Krumhansl-Schmuckler correlation = {correlation:.2f} "
+                f"< {AMBIGUOUS_KEY_CORRELATION}): kept {tonic_name} {mode}."
             )
     if options.time_signature == "4/4":
-        warnings.append(
-            "Signature rythmique 4/4 par défaut (non détectée depuis la transcription)."
-        )
+        warnings.append("Default 4/4 time signature (not detected from the transcription).")
 
-    reporter.report(0.2, "Construction de la partition (music21)…")
+    reporter.report(0.2, "Building the score (music21)…")
     score, build_warnings = build_score(result, chords, options, tonic_name, mode)
     warnings.extend(build_warnings)
 
-    reporter.report(0.55, "Écriture du MusicXML…")
+    reporter.report(0.55, "Writing MusicXML…")
     # Atomic write (tmp + os.replace): concurrent Streamlit reruns share out_dir
     # and must never read a half-written MusicXML.
     tmp_path = musicxml_path.with_suffix(".musicxml.tmp")
@@ -129,12 +127,12 @@ def score_from_transcription(
     if mscore is None:
         warnings.append(MUSESCORE_MISSING_WARNING)
     else:
-        reporter.report(0.6, "Gravure PDF (MuseScore 4)…")
+        reporter.report(0.6, "PDF engraving (MuseScore 4)…")
         try:
             pdf_path = render_pdf(musicxml_path, out_dir / f"{stem}_score.pdf", mscore)
         except RuntimeError as exc:
-            warnings.append(f"Gravure MuseScore a échoué ({exc}) : PDF non généré.")
-        reporter.report(0.95, "Finalisation…")
+            warnings.append(f"MuseScore engraving failed ({exc}): no PDF generated.")
+        reporter.report(0.95, "Finalizing…")
 
     musicxml_path.with_suffix(".meta.json").write_text(
         json.dumps(

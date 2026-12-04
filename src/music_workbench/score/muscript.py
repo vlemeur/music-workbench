@@ -38,11 +38,11 @@ def muscriptor_sheets(
     reporter = ProgressReporter(progress)
     if result.backend != "muscriptor":
         raise SheetsUnavailableError(
-            f"La gravure MuScriptor ne s'applique qu'aux transcriptions muscriptor "
-            f"(backend actuel : {result.backend!r})."
+            f"MuScriptor engraving only applies to muscriptor transcriptions "
+            f"(current backend: {result.backend!r})."
         )
     if result.midi_path is None or not result.midi_path.exists():
-        raise SheetsUnavailableError("La transcription n'a pas de fichier MIDI (midi_path).")
+        raise SheetsUnavailableError("The transcription has no MIDI file (midi_path).")
 
     out_dir = output_dir or DEFAULT_SCORE_OUTPUT_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -58,10 +58,10 @@ def muscriptor_sheets(
             meta = {}
         if meta.get("id") == cache_id and all(Path(p).exists() for p in meta.get("written", [])):
             written = [Path(p) for p in meta["written"]]
-            reporter.finish("Sheets MuScriptor rechargées depuis le cache")
+            reporter.finish("MuScriptor sheets reloaded from cache")
             return _score_result_from_written(written, quantized=quantized)
 
-    reporter.report(0.05, "Vérification de MuseScore…")
+    reporter.report(0.05, "Checking MuseScore…")
     try:
         sheets = importlib.import_module("muscriptor.utils.sheets")
     except ModuleNotFoundError as e:
@@ -69,11 +69,11 @@ def muscriptor_sheets(
 
     if not sheets.sheets_are_available():
         raise SheetsUnavailableError(
-            "MuseScore 4 est requis pour la gravure MuScriptor "
-            "(cherché via MUSESCORE_PATH, le PATH et /Applications)."
+            "MuseScore 4 is required for MuScriptor engraving "
+            "(looked up via MUSESCORE_PATH, the PATH and /Applications)."
         )
 
-    reporter.report(0.15, "Gravure des sheets (MuseScore 4)…")
+    reporter.report(0.15, "Engraving sheets (MuseScore 4)…")
     midi_bytes = midi.read_bytes()
     written = sheets.write_sheets(midi_bytes, out_dir, quantized=quantized)
     meta_path.write_text(
@@ -93,15 +93,14 @@ def _score_result_from_written(written: list[Path], quantized: bool = False) -> 
         full_pdf = pdfs[0] if pdfs else None
     extra = [p for p in written if p != musicxml and p != full_pdf]
     if musicxml is None:
-        raise SheetsUnavailableError(f"Aucun MusicXML produit par muscriptor: {written}")
+        raise SheetsUnavailableError(f"No MusicXML produced by muscriptor: {written}")
 
     warnings = [
-        "Gravure MuScriptor (natif) : PDF par instrument + tablatures frettées pour guitare/basse."
+        "Native MuScriptor engraving: per-instrument PDF + fretted tablatures for guitar/bass."
     ]
     if not quantized:
         warnings.append(
-            "Notes non quantifiées : MuScriptor grave le jitter temporel "
-            "en notes liées très courtes."
+            "Unquantized notes: MuScriptor engraves the timing jitter as very short tied notes."
         )
     return ScoreResult(
         musicxml_path=musicxml,

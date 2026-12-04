@@ -56,5 +56,5 @@ def render_pdf(musicxml_path: Path, pdf_path: Path, musescore: str) -> Path:
     )
     if proc.returncode != 0 or not pdf_path.exists():
         detail = (proc.stderr or proc.stdout).strip()[:500]
-        raise RuntimeError(f"MuseScore a échoué (rc={proc.returncode}): {detail}")
+        raise RuntimeError(f"MuseScore failed (rc={proc.returncode}): {detail}")
     return pdf_path

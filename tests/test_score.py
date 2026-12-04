@@ -183,7 +183,7 @@ def test_quantization_warning_when_no_beat_grid(tmp_path: Path) -> None:
         output_dir=tmp_path,
         progress=lambda f, m: None,
     )
-    assert any("Quantification" in w for w in sr.warnings)
+    assert any("quantization" in w.lower() for w in sr.warnings)
 
 
 def test_progress_is_mandatory_and_reaches_100_percent(tmp_path: Path) -> None:
@@ -211,7 +211,7 @@ def test_score_cache_hit_skips_rebuild(tmp_path: Path) -> None:
     second = score_from_transcription(result, options=options, output_dir=tmp_path, progress=cb2)
     assert second.musicxml_path == first.musicxml_path
     assert any("cache" in w.lower() for w in second.warnings)
-    assert calls2[-1] == (1.0, "Partition rechargée depuis le cache")
+    assert calls2[-1] == (1.0, "Score reloaded from cache")
 
 
 def test_score_cache_miss_on_changed_options(tmp_path: Path) -> None:

@@ -38,7 +38,7 @@ class ProgressReporter:
         self.last_fraction = clamp_fraction(fraction)
         self._callback(self.last_fraction, message)
 
-    def finish(self, message: str = "Terminé") -> None:
+    def finish(self, message: str = "Done") -> None:
         self.last_fraction = 1.0
         self._callback(1.0, message)
 
