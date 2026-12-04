@@ -133,16 +133,27 @@ App-separator check (quantified limitation, NOT a matrix column): SDR in dB of t
   app-separator mini-check (SDR of the `other` stem vs the oracle stems)
   below the results table.
 
-## Reading guide
+## Reading guide (validated conclusions)
 
-- **H1** — stems help the weak model: `basic-pitch-onnx` mix vs oracle stem
-  **on URMP** (per-instrument stem cells; on MAESTRO the stem is a separated
-  piano, so it only measures the separation artefact there).
-- **H2** — does the strong model need stems: `muscriptor-medium` mix vs stem
-  on URMP.
-- **H3** — does conditioning survive the inferred mapping: `off` vs `on`
-  within each input on URMP (per-instrument MT3 group on stem inputs); MAESTRO
-  `mix+on` with GT keyboard groups is the control upper bound.
+- **H1 — confirmed, asymmetric.** An oracle stem helps the **weak** model:
+  `basic-pitch-onnx` frame F1 0.75 → **0.84** (+9 pts) and offset 0.66 → 0.72
+  on stem cells. It does **not** help the strong one: `muscriptor-medium`
+  loses onset on stems (URMP 0.607 mix → 0.523 stem+on) for a marginal frame
+  gain (0.78 → 0.83).
+- **Nuance (a): the stem that helps is the ORACLE stem** (real isolated
+  recording), not a separator output. The app pipeline's real ceiling on URMP
+  is the mini-check above: −28 to −39 dB SDR — the current separator does not
+  reach the oracle ceiling.
+- **Nuance (b): the ×2–4 instrument-F1 gain from conditioning applies only to
+  MuScriptor** (URMP multi 0.126→0.253 mix, 0.101→0.422 stem+on);
+  basic-pitch has no instrument identity (multi = N/A).
+- **H2** — the strong model does not need stems: on URMP, muscriptor mix onset
+  0.607 ≈ stem 0.610 (off).
+- **H3** — conditioning survives the inferred mapping (multi-F1 up on every
+  input), but instrument identity remains the weakest link of the whole stack
+  (multi ≤ 0.42 even at oracle).
+- MAESTRO control: mix ≈ stem everywhere (onset 0.88), as expected for piano
+  solo — no pipeline bug.
 
 ## Runbook
 

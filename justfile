@@ -74,6 +74,13 @@ bench-chords *ARGS="":
 bench-transcription *ARGS="":
     uv run python -u scripts/bench_transcription.py {{ARGS}}
 
+# Regenerate the bench figures (docs/bench/img/*.png) from the cached bench
+# results — light, local-only, no dataset/model/network. Needs a prior
+# `just bench-separation`.
+#   just bench-plots
+bench-plots *ARGS="":
+    uv run python -u scripts/bench_plot.py {{ARGS}}
+
 # Check code style and formatting (without applying fixes)
 lint:
     {{PYTHON}} -m ruff check .

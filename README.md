@@ -92,17 +92,41 @@ Full provenance and pinned sha256: `src/music_workbench/separation/msst_forward/
 Demucs model weights (`htdemucs`, `htdemucs_ft`, `htdemucs_6s`) need no setup:
 demucs-infer downloads them automatically on first use.
 
-## 📈 Benchmarks
+## 📈 Benchmarks — measured results
 
-Metric definitions (SDR / SIR / SAR / RTF, CSR per `mir_eval.chord`) and
+All numbers below come from this repo's own benches (aggregates in
+`.workspace/bench/aggregates/`, user-run, resumable); metric definitions and
 published references: [**docs/bench/benchmarks.md**](docs/bench/benchmarks.md).
 
-The decision benchmark for the separation backend (manifest, N=12 MoisesDB +
-10 MAESTRO) is [**docs/bench/separation.md**](docs/bench/separation.md).
+> **A perfect (oracle) stem helps the weak transcriber — +9 pts frame F1 for
+> basic-pitch — but not the strong one: MuScriptor loses onset on stems and
+> gains little. Instrument conditioning multiplies MuScriptor's instrument F1
+> by 2–4, yet instrument identity remains the weakest link of the whole stack
+> (≤ 0.42 even at oracle). And the app's current separator is far from that
+> oracle ceiling: −28 to −39 dB SDR on chamber stems — separation is a
+> ceiling, not yet a pipeline.**
+
+— transcription bench (N=12 URMP body + 10 MAESTRO control):
+[**docs/bench/transcription.md**](docs/bench/transcription.md), incl. the
+app-separator mini-check; chord probe (N=16 IDMT rich-GT wavs):
+[**docs/bench/chords.md**](docs/bench/chords.md) — ChordMini ChordNet ratified
+default (CSR Exact 0.492 vs madmom 0.232); separation decision bench (N=12
+MoisesDB + 10 MAESTRO): [**docs/bench/separation.md**](docs/bench/separation.md)
+— 6-stem BS-RoFormer default (macro SDR 9.34 dB, RTF 1.21 on M4); strategy &
+decision tables: [**docs/bench/strategies.md**](docs/bench/strategies.md).
+
+![SDR by stem, decision bench](docs/bench/img/sdr_by_stem.png)
+
+<!-- TODO: insert the user-provided figure here when available:
+![SDR decomposition](docs/bench/img/sdr_decomposition.png)
+path: docs/bench/img/sdr_decomposition.png (file supplied by the user, not yet in the repo) -->
 
 ```bash
 just bench-separation          # decision bench: 6 models x manifest, resumable (heavy, user-run)
-just bench-chords song.wav     # chord-detection backends on one file (rich-label probe: docs/bench/chords.md)
+just bench-transcription       # transcription matrix (heavy, user-run; HF_TOKEN for MuScriptor)
+just bench-chords song.wav     # chord backends on one file
+just bench-chords --probe 16   # IDMT rich-label chord probe (docs/bench/chords.md)
+just bench-plots               # regenerate docs/bench/img/*.png from the aggregates (light)
 ```
 
 ## 🛠️ Development
