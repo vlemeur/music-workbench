@@ -4,12 +4,11 @@ Every number below cites its benchmark and its dataset: **URMP = body**
 (multitrack + per-instrument MIDI GT), **MAESTRO = control** (piano solo,
 official MIDI), **IDMT-SMT-CHORDS = chord probe** (rich human-reference GT),
 **MoisesDB = separation body** (12 excerpts, N/A-GT for transcription).
-A cell without a source does not exist. Raw aggregates:
-`.workspace/bench/aggregates/` (git-ignored, reproducible via the runbooks).
 
-Bench references: [separation.md](separation.md) (N=22: 12 MoisesDB + 10
-MAESTRO, 60 s excerpts), [transcription.md](transcription.md) (N=22: 12 URMP
-+ 10 MAESTRO), [chords.md](chords.md) (N=16 IDMT wavs).
+
+Bench references: [separation.md](separation.md) (N=22: 12 MoisesDB + 10)
+
+MAESTRO, 60 s excerpts), [transcription.md](transcription.md) (N=22: 12 URMP+ 10 MAESTRO), [chords.md](chords.md) (N=16 IDMT wavs).
 
 ## 1. Strategy table — one line per complete app pipeline
 

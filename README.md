@@ -66,31 +66,6 @@ For quick MIDI input debugging outside the UI:
 just midi-monitor
 ```
 
-## 🎸 Stem separation backends
-
-The default backend is a bounded, in-process port of the MSST inference forward
-(`ZFTurbo/Music-Source-Separation-Training`, MIT) under
-`src/music_workbench/separation/msst_forward/` — BS-RoFormer models with the
-exact upstream band/stereo packing and the chunked overlap-add inference loop.
-
-It runs on Python 3.14 with only `torch`/`torchaudio`/`einops`/`pyyaml`/`numpy`.
-
-BS-RoFormer checkpoints are downloaded explicitly (~1.2 GB, sha256-verified,
-into the git-ignored `.cache/msst/models/`):
-
-```bash
-just download-msst-checkpoints
-```
-
-| Checkpoint | Stems | License |
-|---|---|---|
-| `bs_roformer_4stem_musdb18` (~527 MB) | bass, drums, other, vocals | MIT (c) ZFTurbo |
-| `mvsep_bs_roformer_6stem` — **default** (~699 MB) | vocals, bass, drums, guitar, piano, other | unknown (MVSep; see MSST issue #248) |
-
-Full provenance and pinned sha256: `src/music_workbench/separation/msst_forward/checkpoints.py`.
-
-Demucs model weights (`htdemucs`, `htdemucs_ft`, `htdemucs_6s`) need no setup:
-demucs-infer downloads them automatically on first use.
 
 ## 📈 Benchmarks — measured results
 
@@ -116,10 +91,6 @@ MoisesDB + 10 MAESTRO): [**docs/bench/separation.md**](docs/bench/separation.md)
 decision tables: [**docs/bench/strategies.md**](docs/bench/strategies.md).
 
 ![SDR by stem, decision bench](docs/bench/img/sdr_by_stem.png)
-
-<!-- TODO: insert the user-provided figure here when available:
-![SDR decomposition](docs/bench/img/sdr_decomposition.png)
-path: docs/bench/img/sdr_decomposition.png (file supplied by the user, not yet in the repo) -->
 
 ```bash
 just bench-separation          # decision bench: 6 models x manifest, resumable (heavy, user-run)
