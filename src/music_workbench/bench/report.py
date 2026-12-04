@@ -69,15 +69,42 @@ def render_results_markdown(aggregates: dict[str, dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def _per_dataset_lines(per_dataset: dict[str, Any], metric_keys: tuple[str, ...]) -> list[str]:
-    """Per-dataset breakdown table (URMP = body, MAESTRO = control; N explicit)."""
-    header = "| dataset | " + " | ".join(metric_keys) + " | N |"
-    lines = ["", "Per dataset (N explicit):", "", header, "|" + "---|" * (len(metric_keys) + 2)]
-    for dataset, dm in per_dataset.items():
-        cells = [dataset]
-        cells += [_fmt(dm.get(k, {}).get("mean")) for k in metric_keys]
-        cells.append(str(dm.get("n_excerpts", 0)))
-        lines.append("| " + " | ".join(cells) + " |")
+def _per_dataset_variant_lines(
+    aggregates: dict[str, dict[str, Any]],
+    metric_keys: tuple[str, ...],
+    variant_fields: int,
+) -> list[str]:
+    """Per-dataset breakdown, one line per dataset x variant (model/input/...).
+
+    The variant is part of the row, never aggregated silently: a per-dataset
+    number without its model/input columns would contradict the main table.
+    """
+    variant_labels = ["model", "input", "conditioning"][:variant_fields]
+    header = (
+        "| dataset | " + " | ".join(variant_labels) + " | " + " | ".join(metric_keys) + " | N |"
+    )
+    lines = [
+        "",
+        "Per dataset, one line per dataset x variant (URMP = body, MAESTRO = control; N explicit):",
+        "",
+        header,
+        "|" + "---|" * (len(variant_labels) + len(metric_keys) + 2),
+    ]
+    for key, agg in aggregates.items():
+        parts = key.rsplit("--", 1)
+        model_id = parts[0]
+        variant = parts[1] if len(parts) == 2 else ""
+        vparts = variant.split("-", 1)
+        vcells = [model_id] if variant_fields >= 1 else []
+        if variant_fields >= 2:
+            vcells.append(vparts[0])
+        if variant_fields >= 3 and len(vparts) == 2:
+            vcells.append(vparts[1])
+        for dataset, dm in agg.get("per_dataset", {}).items():
+            cells = [dataset] + vcells
+            cells += [_fmt(dm.get(k, {}).get("mean")) for k in metric_keys]
+            cells.append(str(dm.get("n_excerpts", 0)))
+            lines.append("| " + " | ".join(cells) + " |")
     return lines
 
 
@@ -102,9 +129,7 @@ def render_transcription_markdown(aggregates: dict[str, dict[str, Any]]) -> str:
         "N/A-GT). multi F1 is N/A for backends without instrument identity "
         "(Basic Pitch).",
     ]
-    first = next(iter(aggregates.values()), {})
-    if first.get("per_dataset"):
-        lines += _per_dataset_lines(first["per_dataset"], f1_keys)
+    lines += _per_dataset_variant_lines(aggregates, f1_keys, variant_fields=3)
     return "\n".join(lines)
 
 
@@ -124,14 +149,9 @@ def render_chords_markdown(aggregates: dict[str, dict[str, Any]]) -> str:
         lines.append("| " + " | ".join(cells) + " |")
     lines += [
         "",
-        "N = total excerpts scored (URMP body + MAESTRO control; MoisesDB is "
-        "N/A-GT). GT chords are derived from the dataset MIDI/note annotations "
-        "CSR is mir_eval.chord with standard "
-        "segment-majority sampling.",
+        "N = total excerpts scored. CSR is mir_eval.chord with standard segment-majority sampling.",
     ]
-    first = next(iter(aggregates.values()), {})
-    if first.get("per_dataset"):
-        lines += _per_dataset_lines(first["per_dataset"], csr_keys)
+    lines += _per_dataset_variant_lines(aggregates, csr_keys, variant_fields=2)
     return "\n".join(lines)
 
 

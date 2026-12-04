@@ -102,12 +102,26 @@ Auto-generated from `.workspace/bench/aggregates/` — do not edit by hand.
 
 N = total excerpts scored (URMP body + MAESTRO control; MoisesDB is N/A-GT). multi F1 is N/A for backends without instrument identity (Basic Pitch).
 
-Per dataset (N explicit):
+Per dataset, one line per dataset x variant (URMP = body, MAESTRO = control; N explicit):
 
-| dataset | onset_f1 | offset_f1 | frame_f1 | multi_f1 | N |
-|---|---|---|---|---|---|
-| urmp | 0.72 | 0.76 | 0.86 | N/A | 12 |
-| maestro | 0.78 | 0.54 | 0.61 | N/A | 10 |
+| dataset | model | input | conditioning | onset_f1 | offset_f1 | frame_f1 | multi_f1 | N |
+|---|---|---|---|---|---|---|---|---|
+| urmp | basic-pitch-onnx | mix | off | 0.72 | 0.76 | 0.86 | N/A | 12 |
+| maestro | basic-pitch-onnx | mix | off | 0.78 | 0.54 | 0.61 | N/A | 10 |
+| urmp | basic-pitch-onnx | mix | on | 0.72 | 0.76 | 0.86 | N/A | 12 |
+| maestro | basic-pitch-onnx | mix | on | 0.78 | 0.54 | 0.61 | N/A | 10 |
+| urmp | basic-pitch-onnx | stem | off | 0.76 | 0.77 | 0.89 | N/A | 42 |
+| maestro | basic-pitch-onnx | stem | off | 0.78 | 0.54 | 0.61 | N/A | 10 |
+| urmp | basic-pitch-onnx | stem | on | 0.76 | 0.77 | 0.89 | N/A | 42 |
+| maestro | basic-pitch-onnx | stem | on | 0.78 | 0.54 | 0.61 | N/A | 10 |
+| urmp | muscriptor-medium | mix | off | 0.61 | 0.75 | 0.87 | 0.13 | 12 |
+| maestro | muscriptor-medium | mix | off | 0.88 | 0.56 | 0.67 | 0.33 | 10 |
+| urmp | muscriptor-medium | mix | on | 0.60 | 0.76 | 0.86 | 0.25 | 12 |
+| maestro | muscriptor-medium | mix | on | 0.89 | 0.56 | 0.67 | 0.22 | 10 |
+| urmp | muscriptor-medium | stem | off | 0.61 | 0.75 | 0.84 | 0.10 | 42 |
+| maestro | muscriptor-medium | stem | off | 0.88 | 0.56 | 0.67 | 0.33 | 10 |
+| urmp | muscriptor-medium | stem | on | 0.52 | 0.77 | 0.87 | 0.42 | 42 |
+| maestro | muscriptor-medium | stem | on | 0.89 | 0.56 | 0.66 | 0.22 | 10 |
 App-separator check (quantified limitation, NOT a matrix column): SDR in dB of the `bs_roformer_6stem` `other` stem vs each URMP oracle stem (the real isolated recording). Low/negative SDR = the current pipeline does not isolate chamber instruments (they land in the residual `other`); the oracle-stem matrix rows above are the ceiling.
 
 | excerpt | track | instrument | SDR other-vs-oracle (dB) |
