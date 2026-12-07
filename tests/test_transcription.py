@@ -297,6 +297,32 @@ def test_basic_pitch_auto_mode_attaches_sweep_and_caches(
     assert not called and again.notes == result.notes
 
 
+def test_default_backend_prefers_muscriptor_only_when_ready(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import importlib.util
+
+    from music_workbench.transcription import registry
+    from music_workbench.transcription.muscriptor_backend import MuScriptorBackend
+
+    # Extra not installed -> basic-pitch.
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: None)
+    assert registry.muscriptor_available() is False
+    assert registry.default_backend_id() == "basic-pitch-onnx"
+
+    # Extra installed but no token -> basic-pitch.
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: object())
+    monkeypatch.setattr(MuScriptorBackend, "_hf_token", staticmethod(lambda: None))
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    assert registry.muscriptor_available() is False
+    assert registry.default_backend_id() == "basic-pitch-onnx"
+
+    # Extra installed + token -> muscriptor.
+    monkeypatch.setenv("HF_TOKEN", "hf_test")
+    assert registry.muscriptor_available() is True
+    assert registry.default_backend_id() == "muscriptor"
+
+
 def test_error_hierarchy_and_guided_messages() -> None:
     assert issubclass(MuscriptorNotInstalledError, BackendUnavailableError)
     assert issubclass(MuscriptorTokenMissingError, GatedModelError)

@@ -333,9 +333,11 @@ def _init_session_state() -> None:
     if SESSION_KEY_CHORD_BACKEND not in st.session_state:
         st.session_state[SESSION_KEY_CHORD_BACKEND] = "chordmini_chordnet"
     if SESSION_KEY_TRANSCRIPTION_BACKEND not in st.session_state:
-        from music_workbench.transcription import DEFAULT_TRANSCRIPTION_BACKEND
+        # Best available backend by default: muscriptor when the extra is
+        # installed and an HF token is present, else the no-prerequisite one.
+        from music_workbench.transcription.registry import default_backend_id
 
-        st.session_state[SESSION_KEY_TRANSCRIPTION_BACKEND] = DEFAULT_TRANSCRIPTION_BACKEND
+        st.session_state[SESSION_KEY_TRANSCRIPTION_BACKEND] = default_backend_id()
     if SESSION_KEY_MUSCRIPTOR_MODEL not in st.session_state:
         from music_workbench.transcription.muscriptor_backend import DEFAULT_MUSCRIPTOR_MODEL
 

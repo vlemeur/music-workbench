@@ -32,6 +32,27 @@ TRANSCRIPTION_BACKENDS: dict[str, Callable[[], TranscriptionBackend]] = {
 DEFAULT_TRANSCRIPTION_BACKEND: str = "basic-pitch-onnx"
 
 
+def muscriptor_available() -> bool:
+    """True when the quality backend can actually run: extra installed + HF token.
+
+    The gated checkpoint itself is downloaded on first use (user-run heavy
+    download), so presence of the extra and a token is the readiness signal.
+    """
+    import importlib.util
+    import os
+
+    if importlib.util.find_spec("muscriptor") is None:
+        return False
+    from music_workbench.transcription.muscriptor_backend import MuScriptorBackend
+
+    return MuScriptorBackend._hf_token() is not None or bool(os.environ.get("HF_TOKEN"))
+
+
+def default_backend_id() -> str:
+    """Best backend usable in this environment: muscriptor if ready, else Basic Pitch."""
+    return "muscriptor" if muscriptor_available() else DEFAULT_TRANSCRIPTION_BACKEND
+
+
 def list_backends() -> list[str]:
     """Return the registered backend names, in display order."""
     return list(TRANSCRIPTION_BACKENDS.keys())
