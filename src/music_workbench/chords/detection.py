@@ -68,14 +68,19 @@ class ChordDetectionBackend:
     label: str
     description: str
     supports_local_inference: bool
+    bench_only: bool = False
 
 
 BACKENDS: tuple[ChordDetectionBackend, ...] = (
     ChordDetectionBackend(
         backend_id="madmom",
         label="Madmom DeepChroma",
-        description="Legacy deep-chroma + CRF baseline with a mostly maj/min vocabulary.",
+        description=(
+            "Permissive no-prerequisite baseline (maj/min vocabulary, non-commercial license). "
+            "Bench-only: not selectable in the UI."
+        ),
         supports_local_inference=True,
+        bench_only=True,
     ),
     ChordDetectionBackend(
         backend_id="chordmini_btc",
@@ -93,8 +98,13 @@ BACKENDS: tuple[ChordDetectionBackend, ...] = (
 
 
 def list_chord_detection_backends() -> list[ChordDetectionBackend]:
-    """Return the supported chord-detection backends."""
+    """Return the supported chord-detection backends (UI + bench)."""
     return list(BACKENDS)
+
+
+def list_ui_chord_detection_backends() -> list[ChordDetectionBackend]:
+    """Return the backends selectable in the UI (bench-only ones excluded)."""
+    return [backend for backend in BACKENDS if not backend.bench_only]
 
 
 def get_chord_detection_backend(backend_id: str) -> ChordDetectionBackend:

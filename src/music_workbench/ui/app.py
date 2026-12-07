@@ -19,7 +19,7 @@ import streamlit.components.v1 as components
 
 from music_workbench.chords.detection import (
     get_chord_detection_backend,
-    list_chord_detection_backends,
+    list_ui_chord_detection_backends,
 )
 from music_workbench.chords.inspection import (
     ChordSegment,
@@ -612,7 +612,7 @@ def _render_sidebar() -> tuple[str, str, str, str]:
             selected_model = model_options[0]
             st.session_state[SESSION_KEY_SELECTED_MODEL] = selected_model
 
-        backend_ids = [backend.backend_id for backend in list_chord_detection_backends()]
+        backend_ids = [backend.backend_id for backend in list_ui_chord_detection_backends()]
         if selected_backend not in backend_ids:
             selected_backend = "chordmini_chordnet"
             st.session_state[SESSION_KEY_CHORD_BACKEND] = selected_backend
