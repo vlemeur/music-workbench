@@ -7,8 +7,13 @@
 
 Music Workbench is a local web app for musicians, producers, and learners: upload a track, split it into stems, detect its chord progression, and practice harmony live on your MIDI keyboard.
 
-<!-- TODO(v0.2.0): uncomment once the app capture is recorded (user-run, see AGENTS.md) -->
-<!-- ![App demo](docs/img/app-demo.gif) -->
+## Demo
+
+![Demo 1](docs/img/demo1.gif)
+
+![Demo 2](docs/img/demo2.gif)
+
+![Demo 3](docs/img/demo3.gif)
 
 ## 🚀 Quickstart
 
