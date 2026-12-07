@@ -47,7 +47,7 @@ def pipeline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     def fake_run_split(audio_path: Path, output_dir: Path, model: str, **kw: Any) -> Path:
         stems_dir = output_dir / audio_path.stem / f"stems_{model}"
         stems_dir.mkdir(parents=True, exist_ok=True)
-        for stem in ("drums", "bass", "other", "vocals"):
+        for stem in module._expected_stems(model, kw.get("backend", "bs-roformer")):
             _write_wav(stems_dir / f"{stem}.wav")
         return stems_dir
 
@@ -107,7 +107,9 @@ def test_pipeline_full_run_then_all_cached(pipeline: Any) -> None:
     assert (track_dir / "transcription" / "vocals_basic_pitch_onnx.mid").exists()
     assert (track_dir / "score" / "vocals_score.musicxml").exists()
     # every stem got every stage
-    assert len([r for r in rows if r["stage"].startswith("score:")]) == 4
+    args = _args(module)
+    n_stems = len(module._expected_stems(args.model, args.backend))
+    assert len([r for r in rows if r["stage"].startswith("score:")]) == n_stems
 
     rows2 = module.run_pipeline(_args(module))
     assert {r["status"] for r in rows2} == {"cached"}

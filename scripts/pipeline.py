@@ -205,7 +205,11 @@ def build_parser() -> argparse.ArgumentParser:
         DEFAULT_CHORD_BACKEND,
         list_chord_detection_backends,
     )
-    from music_workbench.separation.demucs import DEFAULT_MODEL, DEMUCS_MODELS
+    from music_workbench.separation.bs_roformer_backend import (
+        BS_ROFORMER_MODELS,
+        DEFAULT_BS_ROFORMER_MODEL,
+    )
+    from music_workbench.separation.demucs import DEMUCS_MODELS
 
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -252,8 +256,14 @@ def build_parser() -> argparse.ArgumentParser:
         choices=[b.backend_id for b in list_chord_detection_backends()],
         default=DEFAULT_CHORD_BACKEND,
     )
-    parser.add_argument("--model", "-n", default=DEFAULT_MODEL, choices=DEMUCS_MODELS)
-    parser.add_argument("--backend", default="demucs", choices=["demucs", "bs-roformer"])
+    # Defaults match the Streamlit UI: BS-RoFormer 6-stem, not Demucs.
+    parser.add_argument(
+        "--model",
+        "-n",
+        default=DEFAULT_BS_ROFORMER_MODEL,
+        choices=[*DEMUCS_MODELS, *BS_ROFORMER_MODELS],
+    )
+    parser.add_argument("--backend", default="bs-roformer", choices=["demucs", "bs-roformer"])
     parser.add_argument("--device", default="auto", help="cpu, cuda, mps or auto.")
     parser.add_argument(
         "--no-cache", action="store_true", help="Force re-execution even if outputs exist."
