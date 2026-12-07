@@ -163,7 +163,8 @@ def run_bs_roformer(
     model_type = model_type_from_config(config, default=spec.arch)
     sample_rate = sample_rate_from_config(config)
 
-    stem_dir = output_dir / model_id / file_path.stem
+    # Layout: outputs/<track>/stems_<model>/
+    stem_dir = output_dir / file_path.stem / f"stems_{model_id}"
     instruments = BS_ROFORMER_STEMS[model_id]
     existing = [stem_dir / f"{stem}.wav" for stem in instruments]
     if all(path.exists() for path in existing):

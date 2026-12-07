@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1510" height="330" viewBox="0 0 1510 330" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#9ca3af"/>
+    </marker>
+  </defs>
+  <rect width="1510" height="330" fill="#ffffff"/>
+  <text x="755" y="34" text-anchor="middle" font-size="20" font-weight="700" fill="#111827">Default pipeline — bench-best model per stage</text>
+
+  <!-- input -->
+  <rect x="50" y="56" width="240" height="40" rx="20" fill="#f3f4f6" stroke="#d1d5db" stroke-width="1.5"/>
+  <text x="170" y="81" text-anchor="middle" font-size="14" fill="#374151">audio track (.wav / .mp3)</text>
+  <line x1="170" y1="100" x2="170" y2="144" stroke="#9ca3af" stroke-width="2" marker-end="url(#arrowhead)"/>
+
+  <!-- stage 1 -->
+  <g>
+    <rect x="20" y="150" width="300" height="120" rx="10" fill="#ffffff" stroke="#e5e7eb" stroke-width="1.5"/>
+    <rect x="20" y="150" width="300" height="6" rx="3" fill="#2563eb"/>
+    <circle cx="44" cy="186" r="12" fill="#2563eb"/>
+    <text x="44" y="191" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">1</text>
+    <text x="64" y="191" font-size="17" font-weight="700" fill="#111827">Stem separation</text>
+    <text x="36" y="224" font-size="14" fill="#4b5563">BS-RoFormer 6-stem</text>
+    <text x="36" y="244" font-size="13" fill="#6b7280">mvsep_bs_roformer_6stem</text>
+  </g>
+  <text x="170" y="292" text-anchor="middle" font-size="13" fill="#6b7280">stems: vocals, drums, bass,</text>
+  <text x="170" y="310" text-anchor="middle" font-size="13" fill="#6b7280">guitar, piano, other</text>
+  <line x1="326" y1="210" x2="404" y2="210" stroke="#9ca3af" stroke-width="2" marker-end="url(#arrowhead)"/>
+
+  <!-- stage 2 -->
+  <g>
+    <rect x="410" y="150" width="300" height="120" rx="10" fill="#ffffff" stroke="#e5e7eb" stroke-width="1.5"/>
+    <rect x="410" y="150" width="300" height="6" rx="3" fill="#059669"/>
+    <circle cx="434" cy="186" r="12" fill="#059669"/>
+    <text x="434" y="191" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">2</text>
+    <text x="454" y="191" font-size="17" font-weight="700" fill="#111827">Chord detection</text>
+    <text x="426" y="224" font-size="14" fill="#4b5563">ChordMini ChordNet</text>
+    <text x="426" y="244" font-size="13" fill="#6b7280">CSR Exact 0.492 (bench best)</text>
+  </g>
+  <text x="560" y="292" text-anchor="middle" font-size="13" fill="#6b7280">chord progression (.lab)</text>
+  <line x1="716" y1="210" x2="794" y2="210" stroke="#9ca3af" stroke-width="2" marker-end="url(#arrowhead)"/>
+
+  <!-- stage 3 -->
+  <g>
+    <rect x="800" y="150" width="300" height="120" rx="10" fill="#ffffff" stroke="#e5e7eb" stroke-width="1.5"/>
+    <rect x="800" y="150" width="300" height="6" rx="3" fill="#d97706"/>
+    <circle cx="824" cy="186" r="12" fill="#d97706"/>
+    <text x="824" y="191" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">3</text>
+    <text x="844" y="191" font-size="17" font-weight="700" fill="#111827">Transcription</text>
+    <text x="816" y="224" font-size="14" fill="#4b5563">MuScriptor MT3 (medium)</text>
+    <text x="816" y="244" font-size="13" fill="#6b7280">default with full install (extra + HF_TOKEN)</text>
+  </g>
+  <text x="950" y="292" text-anchor="middle" font-size="13" fill="#6b7280">note events + MIDI</text>
+  <line x1="1106" y1="210" x2="1184" y2="210" stroke="#9ca3af" stroke-width="2" marker-end="url(#arrowhead)"/>
+
+  <!-- stage 4 -->
+  <g>
+    <rect x="1190" y="150" width="300" height="120" rx="10" fill="#ffffff" stroke="#e5e7eb" stroke-width="1.5"/>
+    <rect x="1190" y="150" width="300" height="6" rx="3" fill="#7c3aed"/>
+    <circle cx="1214" cy="186" r="12" fill="#7c3aed"/>
+    <text x="1214" y="191" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">4</text>
+    <text x="1234" y="191" font-size="17" font-weight="700" fill="#111827">Scoring</text>
+    <text x="1206" y="224" font-size="14" fill="#4b5563">music21 → MusicXML</text>
+    <text x="1206" y="244" font-size="13" fill="#6b7280">MuseScore 4 → PDF</text>
+  </g>
+  <text x="1340" y="292" text-anchor="middle" font-size="13" fill="#6b7280">sheet music (PDF)</text>
+</svg>

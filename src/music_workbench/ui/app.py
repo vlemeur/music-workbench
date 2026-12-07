@@ -98,6 +98,7 @@ DEFAULT_SEP_MODEL: str = DEFAULT_BS_ROFORMER_MODEL
 
 # Session state keys
 SESSION_KEY_STEMS_DIR: str = "stems_dir"
+SESSION_KEY_TRACK_NAME: str = "track_name"
 SESSION_KEY_ZOOM: str = "zoom_enabled"
 SESSION_KEY_ZOOM_RANGE: str = "zoom_range_s"
 SESSION_KEY_ZOOM_START_S: str = "zoom_start_s"
@@ -108,9 +109,12 @@ SESSION_KEY_ACTIVE_WORKSPACE: str = "active_workspace"
 SESSION_KEY_CHORD_BACKEND: str = "chord_backend"
 SESSION_KEY_CHORD_SINGLE_HAND: str = "chord_single_hand"
 SESSION_KEY_ANALYSIS_STEM: str = "analysis_stem"
+SESSION_KEY_ANALYSIS_SOURCE: str = "analysis_source"
+SESSION_KEY_CHORDS_LAB: str = "chords_lab_name"
 SESSION_KEY_TRANSCRIPTION_BACKEND: str = "transcription_backend"
 SESSION_KEY_MUSCRIPTOR_MODEL: str = "muscriptor_model"
 SESSION_KEY_TRANSCRIPTION_RESULT: str = "transcription_result"
+SESSION_KEY_TRANSCRIPTION_SOURCE: str = "transcription_source"
 SESSION_KEY_SCORE_RESULT: str = "score_result"
 
 # Live Harmony session state keys
@@ -329,9 +333,11 @@ def _init_session_state() -> None:
     if SESSION_KEY_CHORD_BACKEND not in st.session_state:
         st.session_state[SESSION_KEY_CHORD_BACKEND] = "chordmini_chordnet"
     if SESSION_KEY_TRANSCRIPTION_BACKEND not in st.session_state:
-        from music_workbench.transcription import DEFAULT_TRANSCRIPTION_BACKEND
+        # Best available backend by default: muscriptor when the extra is
+        # installed and an HF token is present, else the no-prerequisite one.
+        from music_workbench.transcription.registry import default_backend_id
 
-        st.session_state[SESSION_KEY_TRANSCRIPTION_BACKEND] = DEFAULT_TRANSCRIPTION_BACKEND
+        st.session_state[SESSION_KEY_TRANSCRIPTION_BACKEND] = default_backend_id()
     if SESSION_KEY_MUSCRIPTOR_MODEL not in st.session_state:
         from music_workbench.transcription.muscriptor_backend import DEFAULT_MUSCRIPTOR_MODEL
 
@@ -920,6 +926,13 @@ def _render_stems_block(
                 )
 
     st.subheader("Stems preview")
+    sync = st.checkbox(
+        "Sync players (one shared transport, mute per stem)",
+        key=f"sync_players_{track_name}",
+    )
+    if sync:
+        n_rows = -(-len(stems) // 3)  # ceil: 3 mute checkboxes per row
+        components.html(_synced_player_html(stems), height=64 + 24 * n_rows, scrolling=False)
     for row_start in range(0, len(stems), 2):
         cols = st.columns(2)
         for col, stem in zip(cols, stems[row_start : row_start + 2], strict=False):
@@ -927,6 +940,87 @@ def _render_stems_block(
                 st.markdown(f"**{stem}**")
                 _render_stem_waveform_preview(stems_paths[stem], key=f"wave_{track_name}_{stem}")
                 st.audio(stems_bytes[stem], format="audio/wav")
+
+
+def _synced_player_html(stems: list[str]) -> str:
+    """HTML/JS transport that drives every stem <audio> element of the page in sync.
+
+    The component iframe is same-origin (srcdoc), so window.parent gives access
+    to the st.audio elements. Only /media/ sources are targeted (custom blob
+    players from the Analysis tab are ignored). Mute checkboxes map to stems
+    by DOM order.
+    """
+    labels = ", ".join(f'"{s}"' for s in stems)
+    return f"""
+<style>
+  #sync-transport {{ color: #1a1a1a; }}
+  #sync-transport button {{
+    background: #f0f2f6; color: #1a1a1a; border: 1px solid #ccc;
+    border-radius: 6px; cursor: pointer;
+  }}
+  @media (prefers-color-scheme: dark) {{
+    #sync-transport {{ color: #fafafa; }}
+    #sync-transport button {{
+      background: #262730; color: #fafafa; border: 1px solid #555;
+    }}
+  }}
+</style>
+<div id="sync-transport" style="font-family: sans-serif; font-size: 13px; margin: 0;">
+  <div style="display: flex; align-items: center; gap: 10px;">
+    <button id="pp" style="width: 44px; font-size: 15px;"
+            title="Play/pause all stems">&#9654;</button>
+    <input id="seek" type="range" min="0" max="1000" value="0" style="flex: 1;">
+    <span id="time" style="min-width: 90px; text-align: right;">0:00 / 0:00</span>
+  </div>
+  <div id="mutes" style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px;"></div>
+</div>
+<script>
+(function() {{
+  var parent = window.parent.document;
+  var auds = Array.from(parent.querySelectorAll("audio"))
+    .filter(function(a) {{ return a.src.indexOf("/media/") !== -1; }});
+  var labels = [{labels}];
+  var pp = document.getElementById("pp");
+  var seek = document.getElementById("seek");
+  var time = document.getElementById("time");
+  var mutes = document.getElementById("mutes");
+  if (!auds.length) {{
+    pp.textContent = "?"; pp.disabled = true; pp.title = "No stem players found"; return;
+  }}
+  function fmt(s) {{
+    s = Math.max(0, Math.floor(s || 0));
+    return Math.floor(s/60) + ":" + ("0"+(s%60)).slice(-2);
+  }}
+  function duration() {{
+    return Math.max.apply(null, auds.map(function(a) {{ return a.duration || 0; }}));
+  }}
+  labels.forEach(function(label, i) {{
+    var cb = document.createElement("input");
+    cb.type = "checkbox"; cb.checked = true; cb.id = "mute" + i;
+    cb.addEventListener("change", function() {{ if (auds[i]) auds[i].muted = !cb.checked; }});
+    var lb = document.createElement("label");
+    lb.appendChild(cb);
+    lb.appendChild(document.createTextNode(" " + label));
+    mutes.appendChild(lb);
+  }});
+  pp.addEventListener("click", function() {{
+    var anyPaused = auds.some(function(a) {{ return a.paused; }});
+    auds.forEach(function(a) {{ if (anyPaused) {{ a.play(); }} else {{ a.pause(); }} }});
+    pp.innerHTML = anyPaused ? "&#10074;&#10074;" : "&#9654;";
+    pp.title = anyPaused ? "Pause all" : "Play all";
+  }});
+  seek.addEventListener("input", function() {{
+    var t = (seek.value / 1000) * duration();
+    auds.forEach(function(a) {{ a.currentTime = t; }});
+  }});
+  auds[0].addEventListener("timeupdate", function() {{
+    var d = duration();
+    if (d > 0) seek.value = Math.round(1000 * auds[0].currentTime / d);
+    time.textContent = fmt(auds[0].currentTime) + " / " + fmt(d);
+  }});
+}})();
+</script>
+"""
 
 
 def _render_split_tab(model: str, backend: str = "demucs") -> None:
@@ -957,7 +1051,12 @@ def _render_split_tab(model: str, backend: str = "demucs") -> None:
             _render_stems_block(
                 stems_dir=stored_stems_dir,
                 stems_paths=stored_stems,
-                track_name=stored_stems_dir.name,
+                # Layout outputs/<track>/stems_<model>/: the track is the parent.
+                track_name=(
+                    stored_stems_dir.parent.name
+                    if stored_stems_dir.name.startswith("stems_")
+                    else stored_stems_dir.name
+                ),
                 model=model,
             )
             st.markdown("---")
@@ -1019,8 +1118,9 @@ def _render_split_tab(model: str, backend: str = "demucs") -> None:
         st.success("Split complete!")
         st.write("**Output folder:**", str(stems_dir))
 
-        # Store stems_dir for the Analysis tab.
+        # Store stems_dir and track name for the Analysis tab.
         st.session_state[SESSION_KEY_STEMS_DIR] = str(stems_dir)
+        st.session_state[SESSION_KEY_TRACK_NAME] = track_name
 
         stems_paths = list_stems_wav(stems_dir=stems_dir, stems=stems)
         if stems_paths:
@@ -1030,6 +1130,34 @@ def _render_split_tab(model: str, backend: str = "demucs") -> None:
                 track_name=track_name,
                 model=model,
             )
+
+
+def _track_output_dir() -> Path:
+    """Per-track output root: outputs/<track>/ (split track name, else uploaded file stem)."""
+    track = str(st.session_state.get(SESSION_KEY_TRACK_NAME, "")) or str(
+        st.session_state.get(SESSION_KEY_ANALYSIS_SOURCE, "")
+    )
+    return OUTPUT_DIR / (track or "misc")
+
+
+def _load_cached_transcription(input_wav: Path, source_key: str) -> None:
+    """Load a transcription already on disk (e.g. from scripts/pipeline.py).
+
+    The UI otherwise only knows transcriptions from its own session; this makes
+    CLI/pipeline caches visible so the Score action is usable immediately.
+    """
+    from music_workbench.transcription.basic_pitch_onnx.backend import DEFAULT_MODEL_REPO_ID
+    from music_workbench.transcription.cache import load_cached_any_params
+
+    midi = _track_output_dir() / "transcription" / f"{source_key}_basic_pitch_onnx.mid"
+    if not midi.exists():
+        return
+    result = load_cached_any_params(
+        midi, input_wav, "basic-pitch-onnx", DEFAULT_MODEL_REPO_ID, None
+    )
+    if result is not None:
+        st.session_state[SESSION_KEY_TRANSCRIPTION_RESULT] = result
+        st.session_state[SESSION_KEY_TRANSCRIPTION_SOURCE] = str(input_wav)
 
 
 def _get_existing_stems_dir() -> Path | None:
@@ -1377,9 +1505,16 @@ def _render_analysis_tab() -> None:
         input_wav = save_bytes_to_file(
             uploaded.getbuffer(), UPLOAD_DIR / safe_filename(uploaded.name)
         )
+        # No split: the uploaded file is its own "track" for the outputs layout.
+        st.session_state.setdefault(SESSION_KEY_TRACK_NAME, input_wav.stem)
     if stems_dir is None:
         # No split yet: the uploaded file's folder holds the chords lab.
         stems_dir = input_wav.parent
+
+    # Chord labs are cached per source (stem name, or uploaded file stem) so
+    # switching stems never shows another stem's chord grid.
+    source_key = stem_name or input_wav.stem
+    st.session_state[SESSION_KEY_ANALYSIS_SOURCE] = source_key
 
     selected_backend = st.session_state.get(SESSION_KEY_CHORD_BACKEND, "chordmini_chordnet")
 
@@ -1400,17 +1535,32 @@ def _render_analysis_tab() -> None:
             working_wav = _extract_working_clip(input_wav, config.start_s, range_duration)
             lab_offset_s = config.start_s
             output_lab = (
-                stems_dir
-                / f"chords_{selected_backend}_zoom_{config.start_s:.1f}_{config.end_s:.1f}.lab"
+                stems_dir / f"chords_{source_key}_{selected_backend}"
+                f"_zoom_{config.start_s:.1f}_{config.end_s:.1f}.lab"
             )
         else:
             working_wav = input_wav
             lab_offset_s = 0.0
-            output_lab = stems_dir / f"chords_{selected_backend}.lab"
+            output_lab = stems_dir / f"chords_{source_key}_{selected_backend}.lab"
+        # The score's chord grid must match the exact lab of the current
+        # source AND zoom range — never a stale lab from another range.
+        st.session_state[SESSION_KEY_CHORDS_LAB] = output_lab.name
         segments = _render_chords_plot(
             times_s, mono, duration_s, output_lab, config, lab_offset_s=lab_offset_s
         )
         _render_playback_controls(input_wav=input_wav, duration_s=float(duration_s))
+
+    # The session transcription must match the current working clip: when the
+    # stem or zoom range changes, drop the stale result (and the stale score),
+    # then pick up a transcription already on disk (e.g. from just pipeline) —
+    # but only for the full track, not a zoom clip.
+    stored_source = st.session_state.get(SESSION_KEY_TRANSCRIPTION_SOURCE)
+    if stored_source is not None and stored_source != str(working_wav):
+        st.session_state[SESSION_KEY_TRANSCRIPTION_RESULT] = None
+        st.session_state[SESSION_KEY_TRANSCRIPTION_SOURCE] = None
+        st.session_state[SESSION_KEY_SCORE_RESULT] = None
+    if st.session_state.get(SESSION_KEY_TRANSCRIPTION_RESULT) is None and not is_subrange:
+        _load_cached_transcription(input_wav, source_key)
 
     # --- Actions: chords / transcription / score run on the working clip ---
     with st.container(border=True):
@@ -1426,7 +1576,9 @@ def _render_analysis_tab() -> None:
         with col_transcription:
             st.markdown("**Transcription**")
             transcribe = st.button("Transcribe", type="primary", width="stretch")
-            conditioning = _render_transcription_options(stem_name)
+            conditioning, frame_threshold, onset_threshold, auto_thresholds = (
+                _render_transcription_options(stem_name)
+            )
 
         with col_score:
             st.markdown("**Score**")
@@ -1449,7 +1601,9 @@ def _render_analysis_tab() -> None:
             )
             action_ran = output_lab.exists()
         if transcribe:
-            _run_transcription(working_wav, conditioning)
+            _run_transcription(
+                working_wav, conditioning, frame_threshold, onset_threshold, auto_thresholds
+            )
             action_ran = (
                 action_ran or st.session_state.get(SESSION_KEY_TRANSCRIPTION_RESULT) is not None
             )
@@ -2461,9 +2615,11 @@ def _make_progress_ui() -> ProgressCallback:
     return _cb
 
 
-def _render_transcription_options(stem_name: str | None) -> list[str] | None:
+def _render_transcription_options(
+    stem_name: str | None,
+) -> tuple[list[str] | None, float, float, bool]:
     """
-    Render the transcription conditioning option inside the Actions column.
+    Render the transcription options inside the Actions column.
 
     Parameters
     ----------
@@ -2472,14 +2628,16 @@ def _render_transcription_options(stem_name: str | None) -> list[str] | None:
 
     Returns
     -------
-    list of str or None
-        MT3 conditioning groups, or None.
+    tuple of (conditioning, frame_threshold, onset_threshold, auto_thresholds)
+        MT3 conditioning groups (or None), the Basic Pitch detection thresholds,
+        and whether thresholds should be chosen automatically.
     """
     from music_workbench.transcription import DEFAULT_TRANSCRIPTION_BACKEND, mt3_groups_for_stem
 
     backend_id = str(
         st.session_state.get(SESSION_KEY_TRANSCRIPTION_BACKEND, DEFAULT_TRANSCRIPTION_BACKEND)
     )
+    conditioning: list[str] | None = None
     if backend_id == "muscriptor" and stem_name is not None:
         if st.checkbox(
             f'Condition on the stem instrument "{stem_name}"',
@@ -2488,11 +2646,47 @@ def _render_transcription_options(stem_name: str | None) -> list[str] | None:
         ):
             conditioning = mt3_groups_for_stem(stem_name)
             st.caption(f"MT3 conditioning: {', '.join(conditioning)}")
-            return conditioning
-    return None
+    if backend_id == "basic-pitch-onnx":
+        mode = st.selectbox(
+            "Thresholds",
+            options=["Auto", "Manual"],
+            key="bp_threshold_mode",
+            help="Auto: one model inference, the (frame, onset) pair is chosen by "
+            "sweeping the post-processing and picking the highest stable frame "
+            "threshold. Manual: use the sliders below.",
+        )
+        if mode == "Auto":
+            return conditioning, 0.3, 0.5, True
+        frame_threshold = st.slider(
+            "Frame threshold",
+            min_value=0.05,
+            max_value=0.5,
+            value=0.2,
+            step=0.05,
+            key="bp_frame_threshold",
+            help="Lower = softer simultaneous notes are kept (chord tones). "
+            "Higher = fewer, cleaner notes.",
+        )
+        onset_threshold = st.slider(
+            "Onset threshold",
+            min_value=0.1,
+            max_value=0.9,
+            value=0.5,
+            step=0.05,
+            key="bp_onset_threshold",
+            help="Lower = more note onsets detected.",
+        )
+        return conditioning, frame_threshold, onset_threshold, False
+    return conditioning, 0.3, 0.5, False
 
 
-def _run_transcription(input_wav: Path, conditioning: list[str] | None) -> None:
+def _run_transcription(
+    input_wav: Path,
+    conditioning: list[str] | None,
+    frame_threshold: float = 0.3,
+    onset_threshold: float = 0.5,
+    auto_thresholds: bool = False,
+) -> None:
     """
     Run the transcription action and store the result in session state.
 
@@ -2502,6 +2696,10 @@ def _run_transcription(input_wav: Path, conditioning: list[str] | None) -> None:
         Working audio (full file or zoom clip).
     conditioning : list of str or None
         MT3 conditioning groups.
+    frame_threshold, onset_threshold : float
+        Basic Pitch detection thresholds (ignored by other backends).
+    auto_thresholds : bool
+        Let the backend choose the thresholds automatically.
 
     Returns
     -------
@@ -2531,11 +2729,20 @@ def _run_transcription(input_wav: Path, conditioning: list[str] | None) -> None:
     with st.status("Transcription in progress…", expanded=True):
         on_progress = _make_progress_ui()
         try:
-            result = backend.transcribe(input_wav, conditioning=conditioning, progress=on_progress)
+            result = backend.transcribe(
+                input_wav,
+                conditioning=conditioning,
+                output_dir=_track_output_dir() / "transcription",
+                progress=on_progress,
+                frame_threshold=frame_threshold,
+                onset_threshold=onset_threshold,
+                auto_thresholds=auto_thresholds,
+            )
         except (TranscriptionError, ValueError) as exc:
             st.error(str(exc))
             return
     st.session_state[SESSION_KEY_TRANSCRIPTION_RESULT] = result
+    st.session_state[SESSION_KEY_TRANSCRIPTION_SOURCE] = str(input_wav)
 
 
 def _render_transcription_result(result: TranscriptionResult) -> None:
@@ -2552,6 +2759,10 @@ def _render_transcription_result(result: TranscriptionResult) -> None:
     None
     """
     st.success(f"{len(result.notes)} notes detected — MIDI: `{result.midi_path}`")
+    if result.sweep:
+        with st.expander("Auto threshold sweep"):
+            st.caption("One ONNX inference, post-processing swept over the grid:")
+            st.dataframe(result.sweep)
     if result.midi_path is not None and result.midi_path.exists():
         st.download_button(
             "Download MIDI",
@@ -2588,17 +2799,22 @@ COMMON_KEYS: tuple[str, ...] = tuple(
 
 
 def _find_chords_lab() -> Path | None:
-    """Most recent chords_*.lab in the current stems dir, if any."""
+    """The chords lab for the current source AND zoom range, if it exists.
+
+    The exact lab name is stored in session state when the Analysis tab renders
+    (chords_{source}_{backend}.lab, or ..._zoom_{start}_{end}.lab in zoom mode),
+    so the score chord grid can never pick up a stale lab from another stem or
+    another time range.
+    """
     stems_dir_str = st.session_state.get(SESSION_KEY_STEMS_DIR)
-    if not stems_dir_str:
+    lab_name = st.session_state.get(SESSION_KEY_CHORDS_LAB)
+    if not stems_dir_str or not lab_name:
         return None
     from urllib.parse import unquote
 
     stems_dir = Path(unquote(str(stems_dir_str)))
-    if not stems_dir.exists():
-        return None
-    labs = sorted(stems_dir.glob("chords_*.lab"), key=lambda p: p.stat().st_mtime, reverse=True)
-    return labs[0] if labs else None
+    lab = stems_dir / str(lab_name)
+    return lab if lab.exists() else None
 
 
 def _render_score_options() -> tuple[str, str, str, bool] | None:
@@ -2623,16 +2839,20 @@ def _render_score_options() -> tuple[str, str, str, bool] | None:
         ),
     }
     engine_ids = list(engine_labels) if result.backend == "muscriptor" else ["music21"]
-    engine = st.selectbox(
-        "Engraving engine",
-        options=engine_ids,
-        format_func=lambda engine_id: engine_labels[engine_id],
-        help=(
-            "**Standard**: the whole transcription is engraved into a single PDF. "
-            "**Advanced** (only for MuScriptor transcriptions): MuseScore renders one PDF "
-            "per instrument, plus fretted tablatures for guitar/bass."
-        ),
-    )
+    if len(engine_ids) == 1:
+        # Single engraving engine available: no choice to offer.
+        engine = engine_ids[0]
+    else:
+        engine = st.selectbox(
+            "Engraving engine",
+            options=engine_ids,
+            format_func=lambda engine_id: engine_labels[engine_id],
+            help=(
+                "**Standard**: the whole transcription is engraved into a single PDF. "
+                "**Advanced** (only for MuScriptor transcriptions): MuseScore renders one PDF "
+                "per instrument, plus fretted tablatures for guitar/bass."
+            ),
+        )
 
     # Key: detected value shown, editable before engraving.
     detected_key = st.session_state.get("score_detected_key", "")
@@ -2648,6 +2868,23 @@ def _render_score_options() -> tuple[str, str, str, bool] | None:
         disabled=chords_lab is None,
     )
     return engine, key_choice, time_sig, include_chords
+
+
+def _format_timestamp(seconds: float) -> str:
+    """Format seconds as m:ss for the score title (zoom range)."""
+    total = max(0, int(round(seconds)))
+    return f"{total // 60}:{total % 60:02d}"
+
+
+def _normalize_score_key(key_choice: str, detected_key: str) -> str | None:
+    """Map the Key selectbox value to a ScoreOptions key (None = auto-detect).
+
+    The selectbox is pre-filled with the last detected key, so that value must
+    normalize back to None or every rerun busts the score cache.
+    """
+    if key_choice == "Auto-detect" or (detected_key and key_choice == detected_key):
+        return None
+    return key_choice
 
 
 def _run_score(options: tuple[str, str, str, bool]) -> None:
@@ -2677,21 +2914,48 @@ def _run_score(options: tuple[str, str, str, bool]) -> None:
     if result is None:
         return
 
+    # The Key selectbox is pre-filled with the previously detected key; treat
+    # that selection as "Auto-detect" so a rerun with unchanged inputs still
+    # hits the score cache instead of busting it with an explicit key.
+    detected_key = str(st.session_state.get("score_detected_key", ""))
+    key = _normalize_score_key(key_choice, detected_key)
+
+    # Title: "track name - stem name" when both are known, plus the zoom range
+    # as timestamps when the analysis runs on a sub-range.
+    track_name = str(st.session_state.get(SESSION_KEY_TRACK_NAME, ""))
+    source_key = str(st.session_state.get(SESSION_KEY_ANALYSIS_SOURCE, ""))
+    if track_name and source_key and track_name != source_key:
+        title = f"{track_name} - {source_key}"
+    else:
+        title = source_key or track_name or None
+    if title and st.session_state.get(SESSION_KEY_ZOOM, False):
+        start = float(st.session_state.get(SESSION_KEY_ZOOM_START_S, 0.0))
+        end = float(st.session_state.get(SESSION_KEY_ZOOM_END_S, 0.0))
+        title = f"{title} ({_format_timestamp(start)}–{_format_timestamp(end)})"
+
     chords_lab = _find_chords_lab()
     chords = read_chords_lab(chords_lab) if (include_chords and chords_lab) else None
     on_progress = _make_progress_ui()
     try:
         with st.spinner("Engraving in progress (MuseScore can be slow)…"):
+            score_out_dir = _track_output_dir() / "score"
             if engine == "muscriptor":
-                score_result = muscriptor_sheets(result, progress=on_progress)
+                score_result = muscriptor_sheets(
+                    result, output_dir=score_out_dir, progress=on_progress
+                )
             else:
                 score_options = ScoreOptions(
-                    key=None if key_choice == "Auto-detect" else key_choice,
+                    key=key,
                     time_signature=time_sig,
                     include_chords=include_chords and chords is not None,
+                    title=title,
                 )
                 score_result = score_from_transcription(
-                    result, chords=chords, options=score_options, progress=on_progress
+                    result,
+                    chords=chords,
+                    options=score_options,
+                    output_dir=score_out_dir,
+                    progress=on_progress,
                 )
     except (SheetsUnavailableError, TranscriptionError, ValueError) as exc:
         st.error(str(exc))

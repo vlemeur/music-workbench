@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from pathlib import Path
 
@@ -126,7 +127,9 @@ def test_unquantized_jittery_onsets_still_export(tmp_path: Path) -> None:
     )
     assert sr.musicxml_path.exists()
     parsed = converter.parse(str(sr.musicxml_path))
-    assert len(list(parsed.recurse().notes)) == 3
+    # The two near-simultaneous onsets (0.0 / 0.001) snap to the same grid step
+    # and become one Chord: count pitches, not note elements.
+    assert sum(len(el.pitches) for el in parsed.recurse().notes) == 3
 
 
 def test_grouping_by_instrument(tmp_path: Path) -> None:
@@ -142,7 +145,12 @@ def test_grouping_by_instrument(tmp_path: Path) -> None:
     )
     xml = sr.musicxml_path.read_text()
     assert xml.count("<part ") == 2
-    assert "acoustic_piano" in xml and "drums" in xml
+    # No staff labels anymore: parts are distinguished by their notes.
+    assert "<part-name>" not in xml
+    parsed = converter.parse(str(sr.musicxml_path))
+    parts = list(parsed.recurse().getElementsByClass("Part"))
+    part_pitches = sorted(p.recurse().notes[0].pitch.midi for p in parts)
+    assert part_pitches == [36, 60]
 
 
 def test_unknown_instrument_single_generic_part(tmp_path: Path) -> None:
@@ -154,7 +162,7 @@ def test_unknown_instrument_single_generic_part(tmp_path: Path) -> None:
     )
     xml = sr.musicxml_path.read_text()
     assert xml.count("<part ") == 1
-    assert "Transcription" in xml
+    assert "<part-name>" not in xml  # no staff label in the engraving
 
 
 def test_pdf_none_with_warning_when_musescore_absent(
@@ -215,6 +223,206 @@ def test_musescore_render_failure_degrades_to_warning_not_crash(
 def test_find_musescore_never_raises() -> None:
     # Détection douce : None ou un chemin, jamais d'exception.
     assert find_musescore(env={}, which=lambda name: None, extra_candidates=()) is None
+
+
+class _MscoreOk:
+    returncode = 0
+    stdout = ""
+    stderr = ""
+
+
+class _MscoreFail:
+    returncode = 1
+    stdout = ""
+    stderr = "boom"
+
+
+def test_render_pdf_never_forces_offscreen_qt_platform(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Forcing QT_QPA_PLATFORM=offscreen hard-crashes Homebrew MuseScore builds
+    # on macOS (only the cocoa Qt plugin is shipped) and pops a crash dialog:
+    # render_pdf must leave the Qt platform alone.
+    import music_workbench.score.musescore as ms
+
+    seen_envs: list[dict[str, str]] = []
+
+    def _run(cmd, **kwargs):
+        seen_envs.append(dict(kwargs.get("env") or {}))
+        Path(cmd[cmd.index("-o") + 1]).write_bytes(b"%PDF-1.4 fake")
+        return _MscoreOk()
+
+    monkeypatch.setattr(ms.subprocess, "run", _run)
+    monkeypatch.setattr(ms.os, "environ", {"SOME_VAR": "1"})
+
+    mxl = tmp_path / "a.musicxml"
+    mxl.write_text("<score/>", encoding="utf-8")
+    pdf = ms.render_pdf(mxl, tmp_path / "a.pdf", "/fake/mscore")
+    assert pdf.exists() and pdf.read_bytes().startswith(b"%PDF")
+    assert len(seen_envs) == 1
+    assert "QT_QPA_PLATFORM" not in seen_envs[0]
+
+
+def test_render_pdf_raises_with_musescore_output_on_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import music_workbench.score.musescore as ms
+
+    monkeypatch.setattr(ms.subprocess, "run", lambda cmd, **kwargs: _MscoreFail())
+    mxl = tmp_path / "a.musicxml"
+    mxl.write_text("<score/>", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="MuseScore failed.*boom"):
+        ms.render_pdf(mxl, tmp_path / "a.pdf", "/fake/mscore")
+
+
+def test_chord_figure_normalizes_chordmini_labels() -> None:
+    from music_workbench.score.build import chord_figure
+
+    assert chord_figure("C:maj") == "Cmaj"
+    assert chord_figure("A#:7/G#") == "A#7/G#"
+    assert chord_figure("E:min7") == "Emin7"
+    assert chord_figure("Bb:maj7") == "B-maj7"  # music21 spells flats as "-"
+    assert chord_figure("C:7/Bb") == "C7/B-"
+    assert chord_figure("G7") == "G7"
+    assert chord_figure("N") is None
+    assert chord_figure("X") is None
+
+
+def test_colon_chord_labels_recognized_on_the_note_staff() -> None:
+    # Regression: ChordMini labels ("C:maj", "A#:7/G#") used to be all
+    # "unrecognized"; chord symbols now live on the note staff (lead sheet),
+    # not on a separate empty staff.
+    from music_workbench.score.build import build_score
+    from music_workbench.score.key import estimate_key
+
+    notes = []
+    for i in range(8):
+        for p in [60, 64, 67, 71]:
+            notes.append(Note(pitch=p, onset=i * 0.5, offset=i * 0.5 + 0.5, instrument="unknown"))
+    result = _result(notes)
+    chords = [
+        ChordSegment(0.0, 2.0, "C:maj"),
+        ChordSegment(2.0, 4.0, "A#:7/G#"),
+        ChordSegment(4.0, 6.0, "N"),
+    ]
+    options = ScoreOptions(key="C major", include_chords=True)
+    tonic, mode, _ = estimate_key(notes)
+    score, warnings = build_score(result, chords, options, tonic, mode)
+    assert not any("Unrecognized chords" in w for w in warnings)
+    assert len(score.parts) == 1, "chord symbols must not create a separate staff"
+    symbols = list(score.parts[0].recurse().getElementsByClass("ChordSymbol"))
+    assert [cs.figure for cs in symbols] == ["Cmaj", "A#7/G#"]
+
+
+def test_chord_grid_merges_duplicates_and_drops_collisions() -> None:
+    from music_workbench.score.build import build_score
+
+    notes = [
+        Note(pitch=60, onset=i * 0.5, offset=i * 0.5 + 0.5, instrument="unknown") for i in range(8)
+    ]
+    chords = [
+        ChordSegment(0.0, 1.0, "F:maj"),
+        ChordSegment(1.0, 2.0, "F:maj"),  # consecutive duplicate -> merged
+        ChordSegment(2.0, 2.5, "C:7"),
+        ChordSegment(2.25, 3.0, "G:7"),  # collides with C7 -> dropped
+        ChordSegment(4.0, 8.0, "F:maj"),
+    ]
+    score, warnings = build_score(
+        _result(notes), chords, ScoreOptions(key="F major", include_chords=True), "F", "major"
+    )
+    assert not any("Unrecognized" in w for w in warnings)
+    figures = [cs.figure for cs in score.parts[0].recurse().getElementsByClass("ChordSymbol")]
+    assert figures == ["Fmaj", "C7", "Fmaj"], figures
+
+
+def test_offgrid_note_offsets_do_not_break_export(tmp_path: Path) -> None:
+    # Regression: the end-of-part pad rest used to be placed at the raw (off-grid)
+    # note offset, leaving an inexpressible gap rest -> MusicXMLExportException.
+    notes = [
+        Note(pitch=60, onset=i * 0.5, offset=i * 0.5 + 0.37, instrument="unknown")
+        for i in range(40)
+    ]
+    sr = score_from_transcription(
+        _result(notes),
+        options=ScoreOptions(key="C major"),
+        output_dir=tmp_path,
+        progress=lambda f, m: None,
+    )
+    assert sr.musicxml_path.exists()
+    assert sr.musicxml_path.read_bytes()[:5] == b"<?xml"
+
+
+def test_score_title_option_lands_in_musicxml(tmp_path: Path) -> None:
+    sr = score_from_transcription(
+        _result(_c_major_notes()),
+        options=ScoreOptions(key="C major", title="mon_morceau - vocals"),
+        output_dir=tmp_path,
+        progress=lambda f, m: None,
+    )
+    xml = sr.musicxml_path.read_text(encoding="utf-8")
+    assert "mon_morceau - vocals" in xml
+    # No default "Music21" composer credit, no staff labels in the engraving.
+    assert "Music21" not in xml
+    assert "<part-name>" not in xml
+
+
+def test_simultaneous_notes_become_real_chords(tmp_path: Path) -> None:
+    # Regression: notes sharing an onset used to export as sequential <note>
+    # (no <chord/>), so the PDF rendered chords note-by-note.
+    notes = []
+    for i, chord in enumerate([[60, 64, 67], [62, 65, 69]]):
+        for p in chord:
+            notes.append(Note(pitch=p, onset=i * 1.0, offset=i * 1.0 + 0.9, instrument="unknown"))
+    sr = score_from_transcription(
+        _result(notes),
+        options=ScoreOptions(key="C major"),
+        output_dir=tmp_path,
+        progress=lambda f, m: None,
+    )
+    xml = sr.musicxml_path.read_text(encoding="utf-8")
+    assert xml.count("<note>") == 6
+    assert len(re.findall(r"<chord\s*/?>", xml)) == 4  # 2 extra notes per chord
+
+
+def test_wide_range_split_into_treble_and_bass_staves() -> None:
+    from music21 import clef as m21clef
+
+    from music_workbench.score.build import build_score
+
+    notes = []
+    for i, (low, high) in enumerate([([36, 43, 48], [64, 67, 72]), ([38, 45], [65, 69])]):
+        for p in low + high:
+            notes.append(Note(pitch=p, onset=i * 2.0, offset=i * 2.0 + 1.8, instrument="unknown"))
+    score, _ = build_score(_result(notes), None, ScoreOptions(key="C major"), "C", "major")
+    assert len(score.parts) == 2
+    clefs = [type(p.recurse().getElementsByClass(m21clef.Clef)[0]) for p in score.parts]
+    assert clefs == [m21clef.TrebleClef, m21clef.BassClef]
+    # both staves span the same number of measures
+    counts = {len(p.getElementsByClass("Measure")) for p in score.parts}
+    assert len(counts) == 1
+
+
+def test_clef_follows_tessitura() -> None:
+    from music21 import clef as m21clef
+
+    from music_workbench.score.build import build_score
+
+    low = _result(
+        [
+            Note(pitch=36 + i, onset=i * 0.5, offset=i * 0.5 + 0.5, instrument="unknown")
+            for i in range(8)
+        ]
+    )
+    high = _result(
+        [
+            Note(pitch=84 + (i % 4), onset=i * 0.5, offset=i * 0.5 + 0.5, instrument="unknown")
+            for i in range(8)
+        ]
+    )
+    for result, expected in ((low, m21clef.BassClef), (high, m21clef.TrebleClef)):
+        score, _ = build_score(result, None, ScoreOptions(key="C major"), "C", "major")
+        clef = score.parts[0].recurse().getElementsByClass(m21clef.Clef)[0]
+        assert isinstance(clef, expected), f"expected {expected}, got {clef}"
 
 
 def test_quantization_warning_when_no_beat_grid(tmp_path: Path) -> None:

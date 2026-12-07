@@ -70,7 +70,12 @@ class MuScriptorBackend:
         output_dir: Path | None = None,
         *,
         progress: ProgressCallback,
+        frame_threshold: float = 0.3,
+        onset_threshold: float = 0.5,
+        auto_thresholds: bool = False,
     ) -> TranscriptionResult:
+        # frame_threshold/onset_threshold/auto_thresholds are accepted and
+        # ignored: MuScriptor has no equivalent decoding knobs (Protocol).
         # importlib: the extra is optional, so no static import of muscriptor
         # (keeps `ty check` green without the extra installed).
         import importlib

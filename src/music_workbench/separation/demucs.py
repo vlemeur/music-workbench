@@ -69,24 +69,6 @@ def _get_expected_stems(model: str) -> list[str]:
     return ["vocals", "drums", "bass", "other"]
 
 
-def _get_model_dir(model: str) -> str:
-    """
-    Get the output directory name for a given Demucs model.
-
-    Parameters
-    ----------
-    model : str
-        Demucs model name.
-
-    Returns
-    -------
-    str
-        Directory name where stems will be saved.
-    """
-    # Demucs uses the model name as the directory
-    return model
-
-
 def _resolve_inference_device(requested_device: str) -> str:
     """Resolve the runtime device string for demucs-infer."""
     if requested_device != "auto":
@@ -253,8 +235,8 @@ def run_demucs(
         )
 
     expected_stems = _get_expected_stems(model)
-    model_dir = _get_model_dir(model)
-    stem_dir = output_dir / model_dir / file_path.stem
+    # Layout: outputs/<track>/stems_<model>/
+    stem_dir = output_dir / file_path.stem / f"stems_{model}"
 
     existing = [stem_dir / f"{stem}.wav" for stem in expected_stems]
     reporter = ProgressReporter(progress)

@@ -26,11 +26,12 @@ def find_stems_dir(output_root: Path, track_name: str, model: str) -> Path | Non
         Path to the stems directory, or None if not found.
     """
     stems = _get_expected_stems(model)
-    model_dir = output_root / model / track_name
+    # Layout: outputs/<track>/stems_<model>/
+    stems_dir = output_root / track_name / f"stems_{model}"
 
     # Check if all stems exist
-    if all((model_dir / f"{stem}.wav").exists() for stem in stems):
-        return model_dir
+    if all((stems_dir / f"{stem}.wav").exists() for stem in stems):
+        return stems_dir
 
     return None
 
@@ -112,7 +113,7 @@ def main() -> None:
         )
         return
 
-    output_lab = stems_dir / f"chords_{args.method}.lab"
+    output_lab = stems_dir / f"chords_{args.stem}_{args.method}.lab"
     bass_wav = stems_dir / "bass.wav"
     if not bass_wav.exists() or bass_wav.resolve() == input_wav.resolve():
         bass_wav = None

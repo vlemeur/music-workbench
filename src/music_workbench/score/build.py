@@ -6,8 +6,14 @@ generic "Transcription" part. Optional chord grid as a lead-sheet part.
 
 from __future__ import annotations
 
+import math
+import re
+
+from music21 import chord as m21chord
+from music21 import clef as m21clef
 from music21 import harmony as m21harmony
 from music21 import key as m21key
+from music21 import metadata as m21metadata
 from music21 import meter as m21meter
 from music21 import note as m21note
 from music21 import stream as m21stream
@@ -18,7 +24,10 @@ from music_workbench.score.model import ScoreOptions
 from music_workbench.transcription.models import Note, TranscriptionResult
 
 GENERIC_PART_NAME = "Transcription"
-CHORDS_PART_NAME = "Chords"
+
+# MIDI pitch of middle C: parts spanning both sides are split into a treble
+# (>=) and a bass (<) staff.
+GRAND_STAFF_SPLIT_PITCH = 60
 
 # Max simultaneous notes above which the engraving is flagged as dense.
 DENSE_POLYPHONY_THRESHOLD = 6
@@ -35,6 +44,24 @@ def notes_by_instrument(result: TranscriptionResult) -> dict[str, list[Note]]:
     for n in result.notes:
         groups.setdefault(n.instrument, []).append(n)
     return groups
+
+
+NO_CHORD_LABELS = {"", "N", "N.C.", "NC", "X"}
+
+
+def chord_figure(label: str) -> str | None:
+    """Normalize a .lab chord label to a music21 ChordSymbol figure.
+
+    ChordMini emits "root:quality[/bass]" with flats as "b" (e.g. "Bb:maj7");
+    music21 expects the colon-less form with "-" for flats ("B-maj7") and
+    raises ValueError otherwise. Returns None for no-chord labels ("N"),
+    which are skipped silently.
+    """
+    normalized = label.strip()
+    if normalized in NO_CHORD_LABELS:
+        return None
+    figure = normalized.replace(":", "")
+    return re.sub(r"([A-G])b", r"\1-", figure)
 
 
 def build_score(
@@ -61,9 +88,22 @@ def build_score(
         )
 
     score = m21stream.Score()
+    md = m21metadata.Metadata(title=options.title or result.source.stem or "Transcription")
+    md.composer = ""  # empty -> falsy -> no "Music21" composer credit in the PDF
+    score.metadata = md
     groups = notes_by_instrument(result)
     if not groups:
         groups = {"unknown": []}
+
+    # All parts (note staves and the chord grid) are padded to one common
+    # snapped duration: parts with different measure counts export MusicXML
+    # that MuseScore rejects (rc=40).
+    notes_total = max((n.offset for n in result.notes), default=0.0)
+    chords_total = (
+        max((s.end_s for s in chords), default=0.0) if options.include_chords and chords else 0.0
+    )
+    raw_total = max(notes_total, chords_total)
+    total_s = math.ceil(raw_total / step - 1e-9) * step if raw_total > 0 else 0.0
 
     # One part per instrument; "unknown" -> single generic part.
     if list(groups) == ["unknown"]:
@@ -76,57 +116,128 @@ def build_score(
             warnings.append("Instrument 'unknown' grouped into the generic staff.")
 
     dropped = 0
+    parts: list[m21stream.Part] = []
     for part_name in part_names:
-        part = m21stream.Part()
-        part.partName = part_name
-        part.insert(0, m21key.Key(tonic_name, mode))
-        part.insert(0, m21meter.TimeSignature(options.time_signature))
-        for n in grouped[part_name]:
+        note_items = grouped[part_name]
+        # The piano-style grand staff (treble + bass) only makes sense for a
+        # single-part score: splitting every wide multi-instrument part would
+        # double the staff count (e.g. 4 staves for 2 instruments). With
+        # several instruments, each part stays on one staff with a
+        # tessitura-matched clef.
+        pitches = [n.pitch for n in note_items]
+        staves: list[tuple[list[Note], m21clef.Clef | None]]
+        if (
+            len(part_names) == 1
+            and note_items
+            and min(pitches) < GRAND_STAFF_SPLIT_PITCH <= max(pitches)
+        ):
+            staves = [
+                (
+                    [n for n in note_items if n.pitch >= GRAND_STAFF_SPLIT_PITCH],
+                    m21clef.TrebleClef(),
+                ),
+                (
+                    [n for n in note_items if n.pitch < GRAND_STAFF_SPLIT_PITCH],
+                    m21clef.BassClef(),
+                ),
+            ]
+        else:
+            staves = [(note_items, None)]
+        for items, fixed_clef in staves:
+            part = m21stream.Part()
+            # No partName: staff labels ("Transcription (Sol)"…) are noise in
+            # the engraved PDF.
+            part.insert(0, m21key.Key(tonic_name, mode))
+            part.insert(0, m21meter.TimeSignature(options.time_signature))
             # Onsets are always snapped to the grid: arbitrary onsets would make
             # makeMeasures emit rests of unexportable duration (e.g. "2048th").
-            onset = round(n.onset / step) * step
-            offset = n.offset
-            if options.quantize:
-                offset = round(offset / step) * step
-                if offset - onset < step:
-                    dropped += 1
-                    continue
-            ql = max((offset - onset) / beat, step / beat)
-            p = spell_pitch(n.pitch, tonic_name, mode)
-            m21n = m21note.Note(p)
-            m21n.quarterLength = ql
-            if n.velocity is not None:
-                m21n.volume.velocity = n.velocity
-            part.insert(onset, m21n)
-        score.insert(0, part)
+            # Notes sharing a snapped onset are grouped into one Chord: without
+            # this, MusicXML exports them as sequential <note> (no <chord/>) and
+            # the engraving renders chords as note-by-note.
+            by_onset: dict[float, list[tuple[Note, float]]] = {}
+            for n in items:
+                onset = round(n.onset / step) * step
+                offset = n.offset
+                if options.quantize:
+                    offset = round(offset / step) * step
+                    if offset - onset < step:
+                        dropped += 1
+                        continue
+                by_onset.setdefault(onset, []).append((n, offset))
+            for onset, onset_items in sorted(by_onset.items()):
+                qls = [max((offset - onset) / beat, step / beat) for _n, offset in onset_items]
+                if len(onset_items) == 1:
+                    n, _offset = onset_items[0]
+                    m21n = m21note.Note(spell_pitch(n.pitch, tonic_name, mode))
+                    m21n.quarterLength = qls[0]
+                    if n.velocity is not None:
+                        m21n.volume.velocity = n.velocity
+                    part.insert(onset / beat, m21n)
+                else:
+                    c = m21chord.Chord(
+                        [spell_pitch(n.pitch, tonic_name, mode) for n, _ in onset_items]
+                    )
+                    c.quarterLength = max(qls)
+                    part.insert(onset / beat, c)
+            # Pad to the common duration, snapped UP to the grid: a rest at a
+            # raw offset would leave an inexpressible gap rest ("Cannot convert
+            # inexpressible durations to MusicXML").
+            part_end = max((n.offset for n in items), default=0.0)
+            pad_start = math.ceil(part_end / step - 1e-9) * step
+            if total_s - pad_start >= step:
+                pad = m21note.Rest()
+                pad.quarterLength = (total_s - pad_start) / beat
+                part.insert(pad_start / beat, pad)
+            # Clef follows the actual tessitura unless the grand-staff split
+            # already fixed it.
+            if fixed_clef is not None:
+                part.insert(0, fixed_clef)
+            else:
+                part.insert(0, m21clef.bestClef(part) if len(part.notes) else m21clef.TrebleClef())
+            parts.append(part)
+            score.insert(0, part)
     if dropped:
         warnings.append(f"{dropped} note(s) dropped: zero duration after quantization.")
 
-    # Lead-sheet chord grid above the staves. Segment boundaries are snapped to
-    # the grid and made non-overlapping: raw .lab timings would leave gaps that
-    # makeMeasures fills with rests too short for MusicXML export ("2048th").
-    if options.include_chords and chords:
-        chord_part = m21stream.Part()
-        chord_part.partName = CHORDS_PART_NAME
+    # Lead-sheet chord grid: symbols go on the first note staff (rendered above
+    # it), not on a separate empty staff. Segment boundaries are snapped to the
+    # grid, consecutive identical labels are merged, and segments colliding with
+    # the previous one are dropped — stacked symbols are unreadable.
+    if options.include_chords and chords and parts:
+        host = parts[0]
         unknown_labels: list[str] = []
-        prev_end = 0.0
+        snapped: list[tuple[float, float, str]] = []
         for seg in sorted(chords, key=lambda s: s.start_s):
-            start = max(round(seg.start_s / step) * step, prev_end)
-            end = max(round(seg.end_s / step) * step, start + step)
+            figure = chord_figure(seg.label)
+            if figure is None:
+                continue
             try:
-                cs = m21harmony.ChordSymbol()
-                cs.figure = seg.label
-                cs.quarterLength = (end - start) / beat
-                chord_part.insert(start, cs)
+                m21harmony.ChordSymbol().figure = figure
             except Exception:
                 unknown_labels.append(seg.label)
-            else:
-                prev_end = end
+                continue
+            start = round(seg.start_s / step) * step
+            end = max(round(seg.end_s / step) * step, start + step)
+            snapped.append((start, end, figure))
+        merged: list[tuple[float, float, str]] = []
+        for start, end, figure in snapped:
+            if merged:
+                prev_start, prev_end, prev_figure = merged[-1]
+                if figure == prev_figure and start <= prev_end + 1e-9:
+                    merged[-1] = (prev_start, max(prev_end, end), prev_figure)
+                    continue
+                if start < prev_end - 1e-9:
+                    continue
+            merged.append((start, end, figure))
+        for start, end, figure in merged:
+            cs = m21harmony.ChordSymbol()
+            cs.figure = figure
+            cs.quarterLength = (end - start) / beat
+            host.insert(start / beat, cs)
         if unknown_labels:
             warnings.append(
                 f"Unrecognized chords ignored: {', '.join(sorted(set(unknown_labels)))}."
             )
-        score.insert(0, chord_part)
 
     # Density warning.
     onsets = sorted(n.onset for n in result.notes)

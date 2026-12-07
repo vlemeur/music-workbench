@@ -118,6 +118,211 @@ def test_vendored_onnx_pipeline_without_checkpoint(synthetic_wav: Path) -> None:
     assert sum(len(i.notes) for i in midi.instruments) == len(events)
 
 
+def test_basic_pitch_forwards_thresholds_to_predict_and_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, synthetic_wav: Path
+) -> None:
+    """frame/onset thresholds reach predict() and the cache sidecar key."""
+    import music_workbench.transcription.basic_pitch_onnx.backend as bp
+
+    seen: dict[str, float] = {}
+
+    class _FakeMidi:
+        def write(self, _path: str) -> None:
+            Path(_path).write_bytes(b"MThd fake")
+
+    def _fake_predict(path, model, **kwargs):
+        seen.update(kwargs)
+        return {}, _FakeMidi(), [(0.0, 0.5, 60, 0.9, None)]
+
+    monkeypatch.setattr(
+        bp.BasicPitchOnnxBackend, "_ensure_checkpoint", lambda self: tmp_path / "m.onnx"
+    )
+    import music_workbench.transcription.basic_pitch_onnx.inference as inf
+
+    # backend.py imports OnnxModel/predict lazily from the inference module,
+    # so patching the inference module attributes is enough.
+    monkeypatch.setattr(inf, "OnnxModel", lambda p: object())
+    monkeypatch.setattr(inf, "predict", _fake_predict)
+
+    backend = bp.BasicPitchOnnxBackend()
+    result = backend.transcribe(
+        synthetic_wav,
+        output_dir=tmp_path,
+        progress=lambda f, m: None,
+        frame_threshold=0.15,
+        onset_threshold=0.4,
+    )
+    assert seen["frame_threshold"] == 0.15 and seen["onset_threshold"] == 0.4
+    assert result.notes and result.notes[0].pitch == 60
+
+    # Same thresholds -> cache hit, no second inference.
+    seen.clear()
+    again = backend.transcribe(
+        synthetic_wav,
+        output_dir=tmp_path,
+        progress=lambda f, m: None,
+        frame_threshold=0.15,
+        onset_threshold=0.4,
+    )
+    assert not seen and again.notes == result.notes
+
+    # Different threshold -> cache miss, inference re-runs.
+    backend.transcribe(
+        synthetic_wav,
+        output_dir=tmp_path,
+        progress=lambda f, m: None,
+        frame_threshold=0.3,
+        onset_threshold=0.4,
+    )
+    assert seen["frame_threshold"] == 0.3
+
+
+def _cand(frame: float, onset: float, n_notes: float, n_onsets: float, max_simul: float) -> dict:
+    return {
+        "frame_threshold": frame,
+        "onset_threshold": onset,
+        "n_notes": n_notes,
+        "n_onsets": n_onsets,
+        "max_simul": max_simul,
+        "chord_ratio": 0.5 if max_simul > 1 else 0.0,
+    }
+
+
+def test_choose_thresholds_prefers_highest_stable_frame() -> None:
+    from music_workbench.transcription.basic_pitch_onnx.inference import choose_thresholds
+
+    table = [
+        _cand(0.10, 0.5, 100, 40, 4),
+        _cand(0.15, 0.5, 99, 40, 4),
+        _cand(0.20, 0.5, 96, 40, 4),  # >= 95% of 100 -> eligible
+        _cand(0.25, 0.5, 80, 38, 3),  # < 95% -> not eligible
+        _cand(0.30, 0.5, 60, 35, 2),
+    ]
+    frame, onset, reason = choose_thresholds(table, onset_reference=40)
+    assert (frame, onset) == (0.20, 0.5)
+    assert "auto" in reason
+
+
+def test_choose_thresholds_monophonic_source_keeps_defaults() -> None:
+    from music_workbench.transcription.basic_pitch_onnx.inference import choose_thresholds
+
+    table = [_cand(0.10, 0.5, 50, 50, 1), _cand(0.30, 0.5, 30, 30, 1)]
+    frame, onset, reason = choose_thresholds(table)
+    assert (frame, onset) == (0.3, 0.5)
+    assert "monophonic" in reason
+
+
+def test_choose_thresholds_respects_max_simul_cap() -> None:
+    from music_workbench.transcription.basic_pitch_onnx.inference import choose_thresholds
+
+    table = [
+        _cand(0.10, 0.5, 100, 40, 20),  # noisy: over the cap
+        _cand(0.20, 0.5, 98, 40, 6),  # stable and under the cap
+        _cand(0.30, 0.5, 97, 40, 5),
+    ]
+    frame, onset, _ = choose_thresholds(table)
+    assert frame == 0.30  # 0.10 excluded by the cap, 0.30 is highest stable
+
+
+def test_sweep_thresholds_runs_full_grid() -> None:
+    import numpy as np
+
+    from music_workbench.transcription.basic_pitch_onnx.inference import (
+        FRAME_THRESHOLD_GRID,
+        ONSET_THRESHOLD_GRID,
+        sweep_thresholds,
+    )
+
+    rng = np.random.default_rng(0)
+    frames = rng.random((100, 88)).astype("float32") * 0.1
+    onsets = np.zeros((100, 88), dtype="float32")
+    onsets[10, 60 - 21] = 0.9
+    frames[10:40, 60 - 21] = 0.8
+    contours = rng.random((100, 264)).astype("float32") * 0.1
+    model_output = {"note": frames, "onset": onsets, "contour": contours}
+    table = sweep_thresholds(model_output)
+    assert len(table) == len(FRAME_THRESHOLD_GRID) * len(ONSET_THRESHOLD_GRID)
+    assert all("max_simul" in c and "n_notes" in c for c in table)
+
+
+def test_basic_pitch_auto_mode_attaches_sweep_and_caches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, synthetic_wav: Path
+) -> None:
+    import music_workbench.transcription.basic_pitch_onnx.backend as bp
+    import music_workbench.transcription.basic_pitch_onnx.inference as inf
+
+    class _FakeMidi:
+        def write(self, _path: str) -> None:
+            Path(_path).write_bytes(b"MThd fake")
+
+    table = [_cand(0.10, 0.5, 10, 5, 3), _cand(0.20, 0.5, 10, 5, 3)]
+
+    def _fake_predict_auto(path, model, **kwargs):
+        return (
+            {},
+            _FakeMidi(),
+            [(0.0, 0.5, 60, 0.9, None)],
+            {
+                "frame_threshold": 0.2,
+                "onset_threshold": 0.5,
+                "reason": "auto: frame=0.2",
+                "table": table,
+            },
+        )
+
+    monkeypatch.setattr(
+        bp.BasicPitchOnnxBackend, "_ensure_checkpoint", lambda self: tmp_path / "m.onnx"
+    )
+    monkeypatch.setattr(inf, "OnnxModel", lambda p: object())
+    monkeypatch.setattr(inf, "predict_auto", _fake_predict_auto)
+
+    backend = bp.BasicPitchOnnxBackend()
+    result = backend.transcribe(
+        synthetic_wav, output_dir=tmp_path, progress=lambda f, m: None, auto_thresholds=True
+    )
+    assert result.sweep == table
+    assert result.notes[0].pitch == 60
+
+    # Second auto run hits the cache (keyed on the auto flag), no re-inference.
+    called = []
+
+    def _counting(*a, **k):
+        called.append(1)
+        return _fake_predict_auto(*a, **k)
+
+    monkeypatch.setattr(inf, "predict_auto", _counting)
+    again = backend.transcribe(
+        synthetic_wav, output_dir=tmp_path, progress=lambda f, m: None, auto_thresholds=True
+    )
+    assert not called and again.notes == result.notes
+
+
+def test_default_backend_prefers_muscriptor_only_when_ready(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import importlib.util
+
+    from music_workbench.transcription import registry
+    from music_workbench.transcription.muscriptor_backend import MuScriptorBackend
+
+    # Extra not installed -> basic-pitch.
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: None)
+    assert registry.muscriptor_available() is False
+    assert registry.default_backend_id() == "basic-pitch-onnx"
+
+    # Extra installed but no token -> basic-pitch.
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: object())
+    monkeypatch.setattr(MuScriptorBackend, "_hf_token", staticmethod(lambda: None))
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    assert registry.muscriptor_available() is False
+    assert registry.default_backend_id() == "basic-pitch-onnx"
+
+    # Extra installed + token -> muscriptor.
+    monkeypatch.setenv("HF_TOKEN", "hf_test")
+    assert registry.muscriptor_available() is True
+    assert registry.default_backend_id() == "muscriptor"
+
+
 def test_error_hierarchy_and_guided_messages() -> None:
     assert issubclass(MuscriptorNotInstalledError, BackendUnavailableError)
     assert issubclass(MuscriptorTokenMissingError, GatedModelError)

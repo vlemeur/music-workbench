@@ -46,6 +46,7 @@ def _cache_key(
         "key": options.key,
         "time_signature": options.time_signature,
         "include_chords": options.include_chords,
+        "title": options.title,
         "chords": [[c.start_s, c.end_s, c.label] for c in chords] if chords else [],
     }
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()

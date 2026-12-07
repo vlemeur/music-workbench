@@ -16,6 +16,12 @@ class TranscriptionBackend(Protocol):
     used to constrain decoding. Backends without instrument conditioning
     accept the argument and ignore it (documented per backend).
 
+    `frame_threshold` / `onset_threshold` tune note-detection sensitivity
+    (lower frame threshold keeps softer simultaneous notes, i.e. chord
+    tones). Backends without such knobs accept and ignore them.
+    `auto_thresholds=True` lets the backend pick the pair itself (sweep);
+    backends without such a mode accept and ignore it.
+
     `progress` is MANDATORY: every call must report its advancement as
     (fraction in [0, 1], message), ending at 1.0.
     """
@@ -31,4 +37,7 @@ class TranscriptionBackend(Protocol):
         output_dir: Path | None = None,
         *,
         progress: ProgressCallback,
+        frame_threshold: float = 0.3,
+        onset_threshold: float = 0.5,
+        auto_thresholds: bool = False,
     ) -> TranscriptionResult: ...
