@@ -11,7 +11,6 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-import sys
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
@@ -47,19 +46,18 @@ def render_pdf(musicxml_path: Path, pdf_path: Path, musescore: str) -> Path:
     """Render a MusicXML file to PDF with MuseScore 4 headless.
 
     Raises RuntimeError with the MuseScore output on failure.
+
+    Note: QT_QPA_PLATFORM is deliberately left untouched. Forcing "offscreen"
+    on macOS hard-crashes Homebrew MuseScore builds (they ship only the cocoa
+    Qt plugin) and pops a macOS crash dialog; the default platform works.
     """
     pdf_path.parent.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ)
-    if sys.platform == "darwin":
-        # Keep MuseScore out of the Dock: the offscreen Qt platform runs the
-        # -o converter without registering a foreground macOS app.
-        env.setdefault("QT_QPA_PLATFORM", "offscreen")
     proc = subprocess.run(
         [musescore, "-o", str(pdf_path), str(musicxml_path)],
         capture_output=True,
         text=True,
         timeout=300,
-        env=env,
+        env=dict(os.environ),
     )
     if proc.returncode != 0 or not pdf_path.exists():
         detail = (proc.stderr or proc.stdout).strip()[:500]

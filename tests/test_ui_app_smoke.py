@@ -20,3 +20,14 @@ def test_app_renders_without_exception() -> None:
     tab_labels = [tab.label for tab in at.tabs]
     assert "Stem separation" in tab_labels
     assert "Analysis" in tab_labels
+
+
+def test_normalize_score_key_treats_detected_key_as_auto() -> None:
+    # The Key selectbox is pre-filled with the last detected key; that value
+    # must normalize to None so a rerun hits the score cache.
+    from music_workbench.ui.app import _normalize_score_key
+
+    assert _normalize_score_key("Auto-detect", "C major") is None
+    assert _normalize_score_key("C major", "C major") is None
+    assert _normalize_score_key("G major", "C major") == "G major"
+    assert _normalize_score_key("C major", "") == "C major"

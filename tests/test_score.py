@@ -217,6 +217,56 @@ def test_find_musescore_never_raises() -> None:
     assert find_musescore(env={}, which=lambda name: None, extra_candidates=()) is None
 
 
+class _MscoreOk:
+    returncode = 0
+    stdout = ""
+    stderr = ""
+
+
+class _MscoreFail:
+    returncode = 1
+    stdout = ""
+    stderr = "boom"
+
+
+def test_render_pdf_never_forces_offscreen_qt_platform(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Forcing QT_QPA_PLATFORM=offscreen hard-crashes Homebrew MuseScore builds
+    # on macOS (only the cocoa Qt plugin is shipped) and pops a crash dialog:
+    # render_pdf must leave the Qt platform alone.
+    import music_workbench.score.musescore as ms
+
+    seen_envs: list[dict[str, str]] = []
+
+    def _run(cmd, **kwargs):
+        seen_envs.append(dict(kwargs.get("env") or {}))
+        Path(cmd[cmd.index("-o") + 1]).write_bytes(b"%PDF-1.4 fake")
+        return _MscoreOk()
+
+    monkeypatch.setattr(ms.subprocess, "run", _run)
+    monkeypatch.setattr(ms.os, "environ", {"SOME_VAR": "1"})
+
+    mxl = tmp_path / "a.musicxml"
+    mxl.write_text("<score/>", encoding="utf-8")
+    pdf = ms.render_pdf(mxl, tmp_path / "a.pdf", "/fake/mscore")
+    assert pdf.exists() and pdf.read_bytes().startswith(b"%PDF")
+    assert len(seen_envs) == 1
+    assert "QT_QPA_PLATFORM" not in seen_envs[0]
+
+
+def test_render_pdf_raises_with_musescore_output_on_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import music_workbench.score.musescore as ms
+
+    monkeypatch.setattr(ms.subprocess, "run", lambda cmd, **kwargs: _MscoreFail())
+    mxl = tmp_path / "a.musicxml"
+    mxl.write_text("<score/>", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="MuseScore failed.*boom"):
+        ms.render_pdf(mxl, tmp_path / "a.pdf", "/fake/mscore")
+
+
 def test_quantization_warning_when_no_beat_grid(tmp_path: Path) -> None:
     sr = score_from_transcription(
         _result(_c_major_notes()),

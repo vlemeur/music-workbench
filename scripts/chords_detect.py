@@ -112,7 +112,7 @@ def main() -> None:
         )
         return
 
-    output_lab = stems_dir / f"chords_{args.method}.lab"
+    output_lab = stems_dir / f"chords_{args.stem}_{args.method}.lab"
     bass_wav = stems_dir / "bass.wav"
     if not bass_wav.exists() or bass_wav.resolve() == input_wav.resolve():
         bass_wav = None

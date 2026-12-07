@@ -108,6 +108,7 @@ SESSION_KEY_ACTIVE_WORKSPACE: str = "active_workspace"
 SESSION_KEY_CHORD_BACKEND: str = "chord_backend"
 SESSION_KEY_CHORD_SINGLE_HAND: str = "chord_single_hand"
 SESSION_KEY_ANALYSIS_STEM: str = "analysis_stem"
+SESSION_KEY_ANALYSIS_SOURCE: str = "analysis_source"
 SESSION_KEY_TRANSCRIPTION_BACKEND: str = "transcription_backend"
 SESSION_KEY_MUSCRIPTOR_MODEL: str = "muscriptor_model"
 SESSION_KEY_TRANSCRIPTION_RESULT: str = "transcription_result"
@@ -1381,6 +1382,11 @@ def _render_analysis_tab() -> None:
         # No split yet: the uploaded file's folder holds the chords lab.
         stems_dir = input_wav.parent
 
+    # Chord labs are cached per source (stem name, or uploaded file stem) so
+    # switching stems never shows another stem's chord grid.
+    source_key = stem_name or input_wav.stem
+    st.session_state[SESSION_KEY_ANALYSIS_SOURCE] = source_key
+
     selected_backend = st.session_state.get(SESSION_KEY_CHORD_BACKEND, "chordmini_chordnet")
 
     try:
@@ -1400,13 +1406,13 @@ def _render_analysis_tab() -> None:
             working_wav = _extract_working_clip(input_wav, config.start_s, range_duration)
             lab_offset_s = config.start_s
             output_lab = (
-                stems_dir
-                / f"chords_{selected_backend}_zoom_{config.start_s:.1f}_{config.end_s:.1f}.lab"
+                stems_dir / f"chords_{source_key}_{selected_backend}"
+                f"_zoom_{config.start_s:.1f}_{config.end_s:.1f}.lab"
             )
         else:
             working_wav = input_wav
             lab_offset_s = 0.0
-            output_lab = stems_dir / f"chords_{selected_backend}.lab"
+            output_lab = stems_dir / f"chords_{source_key}_{selected_backend}.lab"
         segments = _render_chords_plot(
             times_s, mono, duration_s, output_lab, config, lab_offset_s=lab_offset_s
         )
@@ -2588,7 +2594,11 @@ COMMON_KEYS: tuple[str, ...] = tuple(
 
 
 def _find_chords_lab() -> Path | None:
-    """Most recent chords_*.lab in the current stems dir, if any."""
+    """Most recent chords lab for the current analysis source, if any.
+
+    Labs are named chords_{source}_{backend}[_zoom_...].lab; filtering on the
+    source prefix avoids picking up another stem's chord grid.
+    """
     stems_dir_str = st.session_state.get(SESSION_KEY_STEMS_DIR)
     if not stems_dir_str:
         return None
@@ -2597,7 +2607,13 @@ def _find_chords_lab() -> Path | None:
     stems_dir = Path(unquote(str(stems_dir_str)))
     if not stems_dir.exists():
         return None
-    labs = sorted(stems_dir.glob("chords_*.lab"), key=lambda p: p.stat().st_mtime, reverse=True)
+    source_key = str(st.session_state.get(SESSION_KEY_ANALYSIS_SOURCE, ""))
+    prefix = f"chords_{source_key}_" if source_key else "chords_"
+    labs = sorted(
+        (p for p in stems_dir.glob("chords_*.lab") if p.name.startswith(prefix)),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
     return labs[0] if labs else None
 
 
@@ -2650,6 +2666,17 @@ def _render_score_options() -> tuple[str, str, str, bool] | None:
     return engine, key_choice, time_sig, include_chords
 
 
+def _normalize_score_key(key_choice: str, detected_key: str) -> str | None:
+    """Map the Key selectbox value to a ScoreOptions key (None = auto-detect).
+
+    The selectbox is pre-filled with the last detected key, so that value must
+    normalize back to None or every rerun busts the score cache.
+    """
+    if key_choice == "Auto-detect" or (detected_key and key_choice == detected_key):
+        return None
+    return key_choice
+
+
 def _run_score(options: tuple[str, str, str, bool]) -> None:
     """
     Run the score engraving action and store the result in session state.
@@ -2677,6 +2704,12 @@ def _run_score(options: tuple[str, str, str, bool]) -> None:
     if result is None:
         return
 
+    # The Key selectbox is pre-filled with the previously detected key; treat
+    # that selection as "Auto-detect" so a rerun with unchanged inputs still
+    # hits the score cache instead of busting it with an explicit key.
+    detected_key = str(st.session_state.get("score_detected_key", ""))
+    key = _normalize_score_key(key_choice, detected_key)
+
     chords_lab = _find_chords_lab()
     chords = read_chords_lab(chords_lab) if (include_chords and chords_lab) else None
     on_progress = _make_progress_ui()
@@ -2686,7 +2719,7 @@ def _run_score(options: tuple[str, str, str, bool]) -> None:
                 score_result = muscriptor_sheets(result, progress=on_progress)
             else:
                 score_options = ScoreOptions(
-                    key=None if key_choice == "Auto-detect" else key_choice,
+                    key=key,
                     time_signature=time_sig,
                     include_chords=include_chords and chords is not None,
                 )
