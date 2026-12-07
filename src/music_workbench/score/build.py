@@ -119,12 +119,18 @@ def build_score(
     parts: list[m21stream.Part] = []
     for part_name in part_names:
         note_items = grouped[part_name]
-        # Wide-range parts are split into a treble and a bass staff (piano-style)
-        # so notes distribute across both clefs; single-side parts stay on one
-        # staff with a tessitura-matched clef.
+        # The piano-style grand staff (treble + bass) only makes sense for a
+        # single-part score: splitting every wide multi-instrument part would
+        # double the staff count (e.g. 4 staves for 2 instruments). With
+        # several instruments, each part stays on one staff with a
+        # tessitura-matched clef.
         pitches = [n.pitch for n in note_items]
         staves: list[tuple[list[Note], m21clef.Clef | None]]
-        if note_items and min(pitches) < GRAND_STAFF_SPLIT_PITCH <= max(pitches):
+        if (
+            len(part_names) == 1
+            and note_items
+            and min(pitches) < GRAND_STAFF_SPLIT_PITCH <= max(pitches)
+        ):
             staves = [
                 (
                     [n for n in note_items if n.pitch >= GRAND_STAFF_SPLIT_PITCH],
