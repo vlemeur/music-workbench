@@ -1036,6 +1036,14 @@ def _render_split_tab(model: str, backend: str = "demucs") -> None:
             )
 
 
+def _track_output_dir() -> Path:
+    """Per-track output root: outputs/<track>/ (split track name, else uploaded file stem)."""
+    track = str(st.session_state.get(SESSION_KEY_TRACK_NAME, "")) or str(
+        st.session_state.get(SESSION_KEY_ANALYSIS_SOURCE, "")
+    )
+    return OUTPUT_DIR / (track or "misc")
+
+
 def _get_existing_stems_dir() -> Path | None:
     """
     Return the stems directory stored in session state if it still exists.
@@ -1381,6 +1389,8 @@ def _render_analysis_tab() -> None:
         input_wav = save_bytes_to_file(
             uploaded.getbuffer(), UPLOAD_DIR / safe_filename(uploaded.name)
         )
+        # No split: the uploaded file is its own "track" for the outputs layout.
+        st.session_state.setdefault(SESSION_KEY_TRACK_NAME, input_wav.stem)
     if stems_dir is None:
         # No split yet: the uploaded file's folder holds the chords lab.
         stems_dir = input_wav.parent
@@ -2594,6 +2604,7 @@ def _run_transcription(
             result = backend.transcribe(
                 input_wav,
                 conditioning=conditioning,
+                output_dir=_track_output_dir() / "transcription",
                 progress=on_progress,
                 frame_threshold=frame_threshold,
                 onset_threshold=onset_threshold,
@@ -2784,7 +2795,10 @@ def _run_score(options: tuple[str, str, str, bool]) -> None:
     # as timestamps when the analysis runs on a sub-range.
     track_name = str(st.session_state.get(SESSION_KEY_TRACK_NAME, ""))
     source_key = str(st.session_state.get(SESSION_KEY_ANALYSIS_SOURCE, ""))
-    title = f"{track_name} - {source_key}" if track_name and source_key else (source_key or None)
+    if track_name and source_key and track_name != source_key:
+        title = f"{track_name} - {source_key}"
+    else:
+        title = source_key or track_name or None
     if title and st.session_state.get(SESSION_KEY_ZOOM, False):
         start = float(st.session_state.get(SESSION_KEY_ZOOM_START_S, 0.0))
         end = float(st.session_state.get(SESSION_KEY_ZOOM_END_S, 0.0))
@@ -2795,8 +2809,11 @@ def _run_score(options: tuple[str, str, str, bool]) -> None:
     on_progress = _make_progress_ui()
     try:
         with st.spinner("Engraving in progress (MuseScore can be slow)…"):
+            score_out_dir = _track_output_dir() / "score"
             if engine == "muscriptor":
-                score_result = muscriptor_sheets(result, progress=on_progress)
+                score_result = muscriptor_sheets(
+                    result, output_dir=score_out_dir, progress=on_progress
+                )
             else:
                 score_options = ScoreOptions(
                     key=key,
@@ -2805,7 +2822,11 @@ def _run_score(options: tuple[str, str, str, bool]) -> None:
                     title=title,
                 )
                 score_result = score_from_transcription(
-                    result, chords=chords, options=score_options, progress=on_progress
+                    result,
+                    chords=chords,
+                    options=score_options,
+                    output_dir=score_out_dir,
+                    progress=on_progress,
                 )
     except (SheetsUnavailableError, TranscriptionError, ValueError) as exc:
         st.error(str(exc))
