@@ -105,25 +105,24 @@ def build_score(
     raw_total = max(notes_total, chords_total)
     total_s = math.ceil(raw_total / step - 1e-9) * step if raw_total > 0 else 0.0
 
-    # One part per instrument; "unknown" -> single generic part.
-    if list(groups) == ["unknown"]:
-        part_names = [GENERIC_PART_NAME]
-        grouped = {GENERIC_PART_NAME: result.notes}
-    else:
-        part_names = sorted(groups)
-        grouped = groups
-        if "unknown" in grouped:
-            warnings.append("Instrument 'unknown' grouped into the generic staff.")
+    # All instruments merge into ONE part, split below into a treble + bass
+    # grand staff (treble on top): the final PDF is a single "piano" score,
+    # never one staff per instrument.
+    if len(groups) > 1:
+        warnings.append(
+            f"{len(groups)} instruments ({', '.join(sorted(groups))}) "
+            "merged into a single piano grand staff."
+        )
+    part_names = [GENERIC_PART_NAME]
+    grouped = {GENERIC_PART_NAME: result.notes}
 
     dropped = 0
     parts: list[m21stream.Part] = []
     for part_name in part_names:
         note_items = grouped[part_name]
-        # The piano-style grand staff (treble + bass) only makes sense for a
-        # single-part score: splitting every wide multi-instrument part would
-        # double the staff count (e.g. 4 staves for 2 instruments). With
-        # several instruments, each part stays on one staff with a
-        # tessitura-matched clef.
+        # Piano-style grand staff: notes >= middle C on the treble staff (top),
+        # below on the bass staff. The merged part is split only when its range
+        # actually crosses middle C; otherwise one tessitura-matched staff.
         pitches = [n.pitch for n in note_items]
         staves: list[tuple[list[Note], m21clef.Clef | None]]
         if (
@@ -155,6 +154,7 @@ def build_score(
             # this, MusicXML exports them as sequential <note> (no <chord/>) and
             # the engraving renders chords as note-by-note.
             by_onset: dict[float, list[tuple[Note, float]]] = {}
+            part_end = 0.0
             for n in items:
                 onset = round(n.onset / step) * step
                 offset = n.offset
@@ -164,6 +164,7 @@ def build_score(
                         dropped += 1
                         continue
                 by_onset.setdefault(onset, []).append((n, offset))
+                part_end = max(part_end, offset)
             for onset, onset_items in sorted(by_onset.items()):
                 qls = [max((offset - onset) / beat, step / beat) for _n, offset in onset_items]
                 if len(onset_items) == 1:
@@ -181,8 +182,10 @@ def build_score(
                     part.insert(onset / beat, c)
             # Pad to the common duration, snapped UP to the grid: a rest at a
             # raw offset would leave an inexpressible gap rest ("Cannot convert
-            # inexpressible durations to MusicXML").
-            part_end = max((n.offset for n in items), default=0.0)
+            # inexpressible durations to MusicXML"). part_end comes from the
+            # snapped offsets actually inserted (see loop above) — a dropped
+            # zero-duration note must not extend it, or the pad is skipped and
+            # the measure counts desync (MuseScore rejects the XML, rc=40).
             pad_start = math.ceil(part_end / step - 1e-9) * step
             if total_s - pad_start >= step:
                 pad = m21note.Rest()
