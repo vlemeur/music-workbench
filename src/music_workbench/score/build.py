@@ -173,11 +173,15 @@ def build_score(
                     )
                     c.quarterLength = max(qls)
                     part.insert(onset / beat, c)
+            # Pad to the common duration, snapped UP to the grid: a rest at a
+            # raw offset would leave an inexpressible gap rest ("Cannot convert
+            # inexpressible durations to MusicXML").
             part_end = max((n.offset for n in items), default=0.0)
-            if total_s - part_end >= step:
+            pad_start = math.ceil(part_end / step - 1e-9) * step
+            if total_s - pad_start >= step:
                 pad = m21note.Rest()
-                pad.quarterLength = (total_s - part_end) / beat
-                part.insert(part_end / beat, pad)
+                pad.quarterLength = (total_s - pad_start) / beat
+                part.insert(pad_start / beat, pad)
             # Clef follows the actual tessitura unless the grand-staff split
             # already fixed it.
             if fixed_clef is not None:

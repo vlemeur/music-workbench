@@ -335,6 +335,23 @@ def test_chord_grid_merges_duplicates_and_drops_collisions() -> None:
     assert figures == ["Fmaj", "C7", "Fmaj"], figures
 
 
+def test_offgrid_note_offsets_do_not_break_export(tmp_path: Path) -> None:
+    # Regression: the end-of-part pad rest used to be placed at the raw (off-grid)
+    # note offset, leaving an inexpressible gap rest -> MusicXMLExportException.
+    notes = [
+        Note(pitch=60, onset=i * 0.5, offset=i * 0.5 + 0.37, instrument="unknown")
+        for i in range(40)
+    ]
+    sr = score_from_transcription(
+        _result(notes),
+        options=ScoreOptions(key="C major"),
+        output_dir=tmp_path,
+        progress=lambda f, m: None,
+    )
+    assert sr.musicxml_path.exists()
+    assert sr.musicxml_path.read_bytes()[:5] == b"<?xml"
+
+
 def test_score_title_option_lands_in_musicxml(tmp_path: Path) -> None:
     sr = score_from_transcription(
         _result(_c_major_notes()),

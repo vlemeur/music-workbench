@@ -179,15 +179,27 @@ def run_pipeline(args: argparse.Namespace) -> list[dict[str, str]]:
             continue
         for stem in stems:
             if "chords" in stages:
-                status = _stage_chords(stems_dir, stem, args)
+                try:
+                    status = _stage_chords(stems_dir, stem, args)
+                except Exception as exc:  # one stem must not kill the whole run
+                    logger.error("chords failed for %s/%s: %s", track, stem, exc)
+                    status = "failed"
                 rows.append({"track": track, "stage": f"chords:{stem}", "status": status})
             transcription = None
             if "transcribe" in stages or "score" in stages:
-                transcription, status = _stage_transcribe(stems_dir, stem, track, args)
+                try:
+                    transcription, status = _stage_transcribe(stems_dir, stem, track, args)
+                except Exception as exc:
+                    logger.error("transcribe failed for %s/%s: %s", track, stem, exc)
+                    status = "failed"
                 if "transcribe" in stages:
                     rows.append({"track": track, "stage": f"transcribe:{stem}", "status": status})
             if "score" in stages and transcription is not None:
-                status = _stage_score(track, stem, transcription, args)
+                try:
+                    status = _stage_score(track, stem, transcription, args)
+                except Exception as exc:
+                    logger.error("score failed for %s/%s: %s", track, stem, exc)
+                    status = "failed"
                 rows.append({"track": track, "stage": f"score:{stem}", "status": status})
     return rows
 

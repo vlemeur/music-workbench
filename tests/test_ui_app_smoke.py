@@ -40,3 +40,14 @@ def test_format_timestamp() -> None:
     assert _format_timestamp(20.4) == "0:20"
     assert _format_timestamp(75.0) == "1:15"
     assert _format_timestamp(600.0) == "10:00"
+
+
+def test_synced_player_html_targets_stem_audios_only() -> None:
+    from music_workbench.ui.app import _synced_player_html
+
+    html = _synced_player_html(["piano", "bass"])
+    assert '"piano"' in html and '"bass"' in html
+    # drives the page's st.audio elements, ignores custom blob players
+    assert 'querySelectorAll("audio")' in html
+    assert "/media/" in html
+    assert ".currentTime" in html and ".muted" in html

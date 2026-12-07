@@ -923,6 +923,12 @@ def _render_stems_block(
                 )
 
     st.subheader("Stems preview")
+    sync = st.checkbox(
+        "Sync players (one shared transport, mute per stem)",
+        key=f"sync_players_{track_name}",
+    )
+    if sync:
+        components.html(_synced_player_html(stems), height=110 + 28 * len(stems))
     for row_start in range(0, len(stems), 2):
         cols = st.columns(2)
         for col, stem in zip(cols, stems[row_start : row_start + 2], strict=False):
@@ -930,6 +936,72 @@ def _render_stems_block(
                 st.markdown(f"**{stem}**")
                 _render_stem_waveform_preview(stems_paths[stem], key=f"wave_{track_name}_{stem}")
                 st.audio(stems_bytes[stem], format="audio/wav")
+
+
+def _synced_player_html(stems: list[str]) -> str:
+    """HTML/JS transport that drives every stem <audio> element of the page in sync.
+
+    The component iframe is same-origin (srcdoc), so window.parent gives access
+    to the st.audio elements. Only /media/ sources are targeted (custom blob
+    players from the Analysis tab are ignored). Mute checkboxes map to stems
+    by DOM order.
+    """
+    labels = ", ".join(f'"{s}"' for s in stems)
+    return f"""
+<div style="font-family: sans-serif; font-size: 13px;">
+  <div style="display: flex; align-items: center; gap: 10px;">
+    <button id="pp" style="width: 90px;">Play all</button>
+    <input id="seek" type="range" min="0" max="1000" value="0" style="flex: 1;">
+    <span id="time" style="min-width: 90px; text-align: right;">0:00 / 0:00</span>
+  </div>
+  <div id="mutes" style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px;"></div>
+</div>
+<script>
+(function() {{
+  var parent = window.parent.document;
+  var auds = Array.from(parent.querySelectorAll("audio"))
+    .filter(function(a) {{ return a.src.indexOf("/media/") !== -1; }});
+  var labels = [{labels}];
+  var pp = document.getElementById("pp");
+  var seek = document.getElementById("seek");
+  var time = document.getElementById("time");
+  var mutes = document.getElementById("mutes");
+  if (!auds.length) {{
+    pp.textContent = "No stem players found"; pp.disabled = true; return;
+  }}
+  function fmt(s) {{
+    s = Math.max(0, Math.floor(s || 0));
+    return Math.floor(s/60) + ":" + ("0"+(s%60)).slice(-2);
+  }}
+  function duration() {{
+    return Math.max.apply(null, auds.map(function(a) {{ return a.duration || 0; }}));
+  }}
+  labels.forEach(function(label, i) {{
+    var cb = document.createElement("input");
+    cb.type = "checkbox"; cb.checked = true; cb.id = "mute" + i;
+    cb.addEventListener("change", function() {{ if (auds[i]) auds[i].muted = !cb.checked; }});
+    var lb = document.createElement("label");
+    lb.appendChild(cb);
+    lb.appendChild(document.createTextNode(" " + label));
+    mutes.appendChild(lb);
+  }});
+  pp.addEventListener("click", function() {{
+    var anyPaused = auds.some(function(a) {{ return a.paused; }});
+    auds.forEach(function(a) {{ if (anyPaused) {{ a.play(); }} else {{ a.pause(); }} }});
+    pp.textContent = anyPaused ? "Pause all" : "Play all";
+  }});
+  seek.addEventListener("input", function() {{
+    var t = (seek.value / 1000) * duration();
+    auds.forEach(function(a) {{ a.currentTime = t; }});
+  }});
+  auds[0].addEventListener("timeupdate", function() {{
+    var d = duration();
+    if (d > 0) seek.value = Math.round(1000 * auds[0].currentTime / d);
+    time.textContent = fmt(auds[0].currentTime) + " / " + fmt(d);
+  }});
+}})();
+</script>
+"""
 
 
 def _render_split_tab(model: str, backend: str = "demucs") -> None:
