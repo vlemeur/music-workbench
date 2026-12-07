@@ -36,6 +36,18 @@ download-msst-checkpoints *ARGS="":
 midi-monitor *ARGS="":
     uv run python -u scripts/midi_monitor.py {{ARGS}}
 
+# Unified batch pipeline over .workspace/uploads: stems -> chords -> transcription
+# -> score/PDF, written under .workspace/outputs/<track>/{stems_<model>,
+# transcription, score}. Every stage is cached: rerunning only computes what is
+# missing (--no-cache forces re-execution). Examples:
+#   just pipeline                                        # all uploads, all stages/stems, auto thresholds
+#   just pipeline -- --track "Foret 2 - Mic"             # one track only
+#   just pipeline -- --stages stems                      # separation only (--stems-only)
+#   just pipeline -- --stages transcribe,score --stem piano   # one stem, transcription+PDF
+#   just pipeline -- --stages score --no-cache           # regenerate PDFs only
+pipeline *ARGS="":
+    uv run python -u scripts/pipeline.py {{ARGS}}
+
 # Separation bench matrix: 6 models (bs_roformer_6stem, demucs_v4, demucs_v4_6s,
 # bs_roformer_4stem_musdb, mel_band_roformer_4stem_musdb, mvsep_mega_53) x the
 # versioned manifest (12 MoisesDB + 10 MAESTRO 60 s
