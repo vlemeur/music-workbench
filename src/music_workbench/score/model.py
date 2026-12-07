@@ -28,6 +28,8 @@ class ScoreOptions:
     quantize : bool
         Snap onsets/durations to the 16th grid at ``tempo_bpm``. False keeps
         raw timings (with a warning).
+    title : str | None
+        Score title (e.g. "track - stem"). None falls back to the source file stem.
     """
 
     key: str | None = None
@@ -35,6 +37,7 @@ class ScoreOptions:
     include_chords: bool = False
     tempo_bpm: float = 120.0
     quantize: bool = True
+    title: str | None = None
 
 
 @dataclass(frozen=True)

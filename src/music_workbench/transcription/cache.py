@@ -24,6 +24,7 @@ def load_cached(
     backend_name: str,
     model: str,
     conditioning: list[str] | None,
+    params: dict[str, float] | None = None,
 ) -> TranscriptionResult | None:
     """Return the cached TranscriptionResult if MIDI + sidecar exist and match."""
     meta_path = sidecar_path(midi_path)
@@ -35,6 +36,8 @@ def load_cached(
         return None
     if meta.get("conditioning") != (conditioning or []):
         return None
+    if meta.get("params", {}) != (params or {}):
+        return None
     notes = [Note(**n) for n in meta.get("notes", [])]
     return TranscriptionResult(
         backend=backend_name,
@@ -45,12 +48,17 @@ def load_cached(
     )
 
 
-def save_cache(result: TranscriptionResult, conditioning: list[str] | None) -> None:
+def save_cache(
+    result: TranscriptionResult,
+    conditioning: list[str] | None,
+    params: dict[str, float] | None = None,
+) -> None:
     """Write the JSON sidecar next to the result's MIDI file."""
     if result.midi_path is None:
         return
     payload = {
         "conditioning": conditioning or [],
+        "params": params or {},
         "notes": [
             {
                 "pitch": n.pitch,

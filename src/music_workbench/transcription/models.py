@@ -43,3 +43,5 @@ class TranscriptionResult:
     notes: list[Note] = field(default_factory=list)
     midi_path: Path | None = None
     model: str = ""
+    # Auto-threshold sweep table (Basic Pitch "auto" mode), for UI display only.
+    sweep: list[dict[str, float]] | None = None

@@ -181,3 +181,155 @@ def predict(
         midi_tempo=midi_tempo,
     )
     return model_output, midi_data, note_events
+
+
+# --- Automatic threshold selection -----------------------------------------
+#
+# The ONNX inference is the expensive part; the note post-processing is nearly
+# free. So "auto" runs the model once, sweeps (frame, onset) thresholds through
+# the cheap post-processing, and picks a pair by heuristic (no ground truth).
+
+FRAME_THRESHOLD_GRID: tuple[float, ...] = (0.10, 0.15, 0.20, 0.25, 0.30)
+ONSET_THRESHOLD_GRID: tuple[float, ...] = (0.3, 0.5)
+# Above this many simultaneous notes, detection is noise rather than music.
+MAX_SIMUL_CAP = 12
+# A candidate must keep at least this fraction of the most sensitive recall.
+RECALL_TARGET = 0.95
+
+NoteEvents = list[tuple[float, float, int, float, list[int] | None]]
+
+
+def candidate_metrics(note_events: NoteEvents) -> dict[str, float]:
+    """Polyphony/recall metrics for one threshold candidate."""
+    onsets: dict[float, int] = {}
+    for start, _end, _pitch, _amp, _bends in note_events:
+        onsets[round(start, 3)] = onsets.get(round(start, 3), 0) + 1
+    n_onsets = len(onsets)
+    return {
+        "n_notes": float(len(note_events)),
+        "n_onsets": float(n_onsets),
+        "max_simul": float(max(onsets.values(), default=0)),
+        "chord_ratio": (sum(1 for c in onsets.values() if c > 1) / n_onsets if n_onsets else 0.0),
+    }
+
+
+def sweep_thresholds(
+    model_output: dict[str, np.ndarray],
+    *,
+    frame_grid: tuple[float, ...] = FRAME_THRESHOLD_GRID,
+    onset_grid: tuple[float, ...] = ONSET_THRESHOLD_GRID,
+    minimum_note_length: float = DEFAULT_MINIMUM_NOTE_LENGTH_MS,
+) -> list[dict[str, float]]:
+    """Run the cheap note post-processing over a threshold grid.
+
+    Returns one metrics dict per (frame, onset) pair, with the thresholds in it.
+    """
+    min_note_len = int(np.round(minimum_note_length / 1000 * (AUDIO_SAMPLE_RATE / FFT_HOP)))
+    candidates: list[dict[str, float]] = []
+    for frame_threshold in frame_grid:
+        for onset_threshold in onset_grid:
+            _midi, events = model_output_to_notes(
+                model_output,
+                onset_thresh=onset_threshold,
+                frame_thresh=frame_threshold,
+                min_note_len=min_note_len,
+            )
+            candidates.append(
+                {
+                    "frame_threshold": frame_threshold,
+                    "onset_threshold": onset_threshold,
+                    **candidate_metrics(events),
+                }
+            )
+    return candidates
+
+
+def choose_thresholds(
+    candidates: list[dict[str, float]],
+    onset_reference: float | None = None,
+) -> tuple[float, float, str]:
+    """Pick the "cleanest" threshold pair from a sweep (highest stable frame).
+
+    Rule: if even the most sensitive candidate is monophonic, the source is
+    probably monophonic -> keep defaults. Otherwise pick the highest
+    frame_threshold keeping >= RECALL_TARGET of the best recall with
+    max_simul <= MAX_SIMUL_CAP; onset_threshold is the one whose onset count
+    is closest to `onset_reference` (prefer the 0.5 default on ties).
+    """
+    if not candidates:
+        return DEFAULT_FRAME_THRESHOLD, DEFAULT_ONSET_THRESHOLD, "empty sweep"
+    max_notes = max(c["n_notes"] for c in candidates)
+    best_simul = max(c["max_simul"] for c in candidates)
+    if best_simul <= 1:
+        return (
+            DEFAULT_FRAME_THRESHOLD,
+            DEFAULT_ONSET_THRESHOLD,
+            "monophonic source: defaults kept",
+        )
+    eligible = [
+        c
+        for c in candidates
+        if c["n_notes"] >= RECALL_TARGET * max_notes and c["max_simul"] <= MAX_SIMUL_CAP
+    ]
+    if not eligible:
+        return (
+            DEFAULT_FRAME_THRESHOLD,
+            DEFAULT_ONSET_THRESHOLD,
+            "no stable candidate: defaults kept",
+        )
+    best_frame = max(c["frame_threshold"] for c in eligible)
+    same_frame = [c for c in eligible if c["frame_threshold"] == best_frame]
+    if onset_reference is not None:
+        chosen = min(
+            same_frame,
+            key=lambda c: (abs(c["n_onsets"] - onset_reference), c["onset_threshold"] != 0.5),
+        )
+    else:
+        chosen = max(same_frame, key=lambda c: c["onset_threshold"])
+    return (
+        chosen["frame_threshold"],
+        chosen["onset_threshold"],
+        f"auto: frame={chosen['frame_threshold']}, onset={chosen['onset_threshold']}",
+    )
+
+
+def predict_auto(
+    audio_path: str | pathlib.Path,
+    model: OnnxModel,
+    *,
+    minimum_note_length: float = DEFAULT_MINIMUM_NOTE_LENGTH_MS,
+) -> tuple[
+    dict[str, np.ndarray],
+    pretty_midi.PrettyMIDI,
+    NoteEvents,
+    dict[str, object],
+]:
+    """Predict with automatically chosen (frame, onset) thresholds.
+
+    Runs the ONNX model once, sweeps thresholds through the cheap
+    post-processing, picks a pair with `choose_thresholds`, and decodes with it.
+    Returns the model output, midi data, note events, and an info dict with the
+    resolved thresholds, the decision reason, and the sweep table.
+    """
+    model_output = run_inference(audio_path, model)
+    y, sr = librosa.load(str(audio_path), sr=AUDIO_SAMPLE_RATE, mono=True)
+    onset_reference = float(len(librosa.onset.onset_detect(y=y, sr=sr)))
+    table = sweep_thresholds(model_output, minimum_note_length=minimum_note_length)
+    frame_threshold, onset_threshold, reason = choose_thresholds(
+        table, onset_reference=onset_reference
+    )
+    min_note_len = int(np.round(minimum_note_length / 1000 * (AUDIO_SAMPLE_RATE / FFT_HOP)))
+    midi_data, note_events = model_output_to_notes(
+        model_output,
+        onset_thresh=onset_threshold,
+        frame_thresh=frame_threshold,
+        min_note_len=min_note_len,
+    )
+    info: dict[str, object] = {
+        "frame_threshold": frame_threshold,
+        "onset_threshold": onset_threshold,
+        "reason": reason,
+        "onset_reference": onset_reference,
+        "table": table,
+    }
+    return model_output, midi_data, note_events, info

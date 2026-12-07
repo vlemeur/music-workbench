@@ -98,6 +98,7 @@ DEFAULT_SEP_MODEL: str = DEFAULT_BS_ROFORMER_MODEL
 
 # Session state keys
 SESSION_KEY_STEMS_DIR: str = "stems_dir"
+SESSION_KEY_TRACK_NAME: str = "track_name"
 SESSION_KEY_ZOOM: str = "zoom_enabled"
 SESSION_KEY_ZOOM_RANGE: str = "zoom_range_s"
 SESSION_KEY_ZOOM_START_S: str = "zoom_start_s"
@@ -1020,8 +1021,9 @@ def _render_split_tab(model: str, backend: str = "demucs") -> None:
         st.success("Split complete!")
         st.write("**Output folder:**", str(stems_dir))
 
-        # Store stems_dir for the Analysis tab.
+        # Store stems_dir and track name for the Analysis tab.
         st.session_state[SESSION_KEY_STEMS_DIR] = str(stems_dir)
+        st.session_state[SESSION_KEY_TRACK_NAME] = track_name
 
         stems_paths = list_stems_wav(stems_dir=stems_dir, stems=stems)
         if stems_paths:
@@ -1432,7 +1434,9 @@ def _render_analysis_tab() -> None:
         with col_transcription:
             st.markdown("**Transcription**")
             transcribe = st.button("Transcribe", type="primary", width="stretch")
-            conditioning = _render_transcription_options(stem_name)
+            conditioning, frame_threshold, onset_threshold, auto_thresholds = (
+                _render_transcription_options(stem_name)
+            )
 
         with col_score:
             st.markdown("**Score**")
@@ -1455,7 +1459,9 @@ def _render_analysis_tab() -> None:
             )
             action_ran = output_lab.exists()
         if transcribe:
-            _run_transcription(working_wav, conditioning)
+            _run_transcription(
+                working_wav, conditioning, frame_threshold, onset_threshold, auto_thresholds
+            )
             action_ran = (
                 action_ran or st.session_state.get(SESSION_KEY_TRANSCRIPTION_RESULT) is not None
             )
@@ -2467,9 +2473,11 @@ def _make_progress_ui() -> ProgressCallback:
     return _cb
 
 
-def _render_transcription_options(stem_name: str | None) -> list[str] | None:
+def _render_transcription_options(
+    stem_name: str | None,
+) -> tuple[list[str] | None, float, float, bool]:
     """
-    Render the transcription conditioning option inside the Actions column.
+    Render the transcription options inside the Actions column.
 
     Parameters
     ----------
@@ -2478,14 +2486,16 @@ def _render_transcription_options(stem_name: str | None) -> list[str] | None:
 
     Returns
     -------
-    list of str or None
-        MT3 conditioning groups, or None.
+    tuple of (conditioning, frame_threshold, onset_threshold, auto_thresholds)
+        MT3 conditioning groups (or None), the Basic Pitch detection thresholds,
+        and whether thresholds should be chosen automatically.
     """
     from music_workbench.transcription import DEFAULT_TRANSCRIPTION_BACKEND, mt3_groups_for_stem
 
     backend_id = str(
         st.session_state.get(SESSION_KEY_TRANSCRIPTION_BACKEND, DEFAULT_TRANSCRIPTION_BACKEND)
     )
+    conditioning: list[str] | None = None
     if backend_id == "muscriptor" and stem_name is not None:
         if st.checkbox(
             f'Condition on the stem instrument "{stem_name}"',
@@ -2494,11 +2504,47 @@ def _render_transcription_options(stem_name: str | None) -> list[str] | None:
         ):
             conditioning = mt3_groups_for_stem(stem_name)
             st.caption(f"MT3 conditioning: {', '.join(conditioning)}")
-            return conditioning
-    return None
+    if backend_id == "basic-pitch-onnx":
+        mode = st.selectbox(
+            "Thresholds",
+            options=["Auto", "Manual"],
+            key="bp_threshold_mode",
+            help="Auto: one model inference, the (frame, onset) pair is chosen by "
+            "sweeping the post-processing and picking the highest stable frame "
+            "threshold. Manual: use the sliders below.",
+        )
+        if mode == "Auto":
+            return conditioning, 0.3, 0.5, True
+        frame_threshold = st.slider(
+            "Frame threshold",
+            min_value=0.05,
+            max_value=0.5,
+            value=0.2,
+            step=0.05,
+            key="bp_frame_threshold",
+            help="Lower = softer simultaneous notes are kept (chord tones). "
+            "Higher = fewer, cleaner notes.",
+        )
+        onset_threshold = st.slider(
+            "Onset threshold",
+            min_value=0.1,
+            max_value=0.9,
+            value=0.5,
+            step=0.05,
+            key="bp_onset_threshold",
+            help="Lower = more note onsets detected.",
+        )
+        return conditioning, frame_threshold, onset_threshold, False
+    return conditioning, 0.3, 0.5, False
 
 
-def _run_transcription(input_wav: Path, conditioning: list[str] | None) -> None:
+def _run_transcription(
+    input_wav: Path,
+    conditioning: list[str] | None,
+    frame_threshold: float = 0.3,
+    onset_threshold: float = 0.5,
+    auto_thresholds: bool = False,
+) -> None:
     """
     Run the transcription action and store the result in session state.
 
@@ -2508,6 +2554,10 @@ def _run_transcription(input_wav: Path, conditioning: list[str] | None) -> None:
         Working audio (full file or zoom clip).
     conditioning : list of str or None
         MT3 conditioning groups.
+    frame_threshold, onset_threshold : float
+        Basic Pitch detection thresholds (ignored by other backends).
+    auto_thresholds : bool
+        Let the backend choose the thresholds automatically.
 
     Returns
     -------
@@ -2537,7 +2587,14 @@ def _run_transcription(input_wav: Path, conditioning: list[str] | None) -> None:
     with st.status("Transcription in progress…", expanded=True):
         on_progress = _make_progress_ui()
         try:
-            result = backend.transcribe(input_wav, conditioning=conditioning, progress=on_progress)
+            result = backend.transcribe(
+                input_wav,
+                conditioning=conditioning,
+                progress=on_progress,
+                frame_threshold=frame_threshold,
+                onset_threshold=onset_threshold,
+                auto_thresholds=auto_thresholds,
+            )
         except (TranscriptionError, ValueError) as exc:
             st.error(str(exc))
             return
@@ -2558,6 +2615,10 @@ def _render_transcription_result(result: TranscriptionResult) -> None:
     None
     """
     st.success(f"{len(result.notes)} notes detected — MIDI: `{result.midi_path}`")
+    if result.sweep:
+        with st.expander("Auto threshold sweep"):
+            st.caption("One ONNX inference, post-processing swept over the grid:")
+            st.dataframe(result.sweep)
     if result.midi_path is not None and result.midi_path.exists():
         st.download_button(
             "Download MIDI",
@@ -2614,6 +2675,10 @@ def _find_chords_lab() -> Path | None:
         key=lambda p: p.stat().st_mtime,
         reverse=True,
     )
+    if not labs:
+        # Fallback: legacy labs named chords_{backend}.lab (before per-stem
+        # naming) so existing predictions still feed the score chord grid.
+        labs = sorted(stems_dir.glob("chords_*.lab"), key=lambda p: p.stat().st_mtime, reverse=True)
     return labs[0] if labs else None
 
 
@@ -2639,16 +2704,20 @@ def _render_score_options() -> tuple[str, str, str, bool] | None:
         ),
     }
     engine_ids = list(engine_labels) if result.backend == "muscriptor" else ["music21"]
-    engine = st.selectbox(
-        "Engraving engine",
-        options=engine_ids,
-        format_func=lambda engine_id: engine_labels[engine_id],
-        help=(
-            "**Standard**: the whole transcription is engraved into a single PDF. "
-            "**Advanced** (only for MuScriptor transcriptions): MuseScore renders one PDF "
-            "per instrument, plus fretted tablatures for guitar/bass."
-        ),
-    )
+    if len(engine_ids) == 1:
+        # Single engraving engine available: no choice to offer.
+        engine = engine_ids[0]
+    else:
+        engine = st.selectbox(
+            "Engraving engine",
+            options=engine_ids,
+            format_func=lambda engine_id: engine_labels[engine_id],
+            help=(
+                "**Standard**: the whole transcription is engraved into a single PDF. "
+                "**Advanced** (only for MuScriptor transcriptions): MuseScore renders one PDF "
+                "per instrument, plus fretted tablatures for guitar/bass."
+            ),
+        )
 
     # Key: detected value shown, editable before engraving.
     detected_key = st.session_state.get("score_detected_key", "")
@@ -2710,6 +2779,11 @@ def _run_score(options: tuple[str, str, str, bool]) -> None:
     detected_key = str(st.session_state.get("score_detected_key", ""))
     key = _normalize_score_key(key_choice, detected_key)
 
+    # Title: "track name - stem name" when both are known.
+    track_name = str(st.session_state.get(SESSION_KEY_TRACK_NAME, ""))
+    source_key = str(st.session_state.get(SESSION_KEY_ANALYSIS_SOURCE, ""))
+    title = f"{track_name} - {source_key}" if track_name and source_key else (source_key or None)
+
     chords_lab = _find_chords_lab()
     chords = read_chords_lab(chords_lab) if (include_chords and chords_lab) else None
     on_progress = _make_progress_ui()
@@ -2722,6 +2796,7 @@ def _run_score(options: tuple[str, str, str, bool]) -> None:
                     key=key,
                     time_signature=time_sig,
                     include_chords=include_chords and chords is not None,
+                    title=title,
                 )
                 score_result = score_from_transcription(
                     result, chords=chords, options=score_options, progress=on_progress

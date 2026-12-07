@@ -44,3 +44,32 @@ def test_cache_miss_without_midi(tmp_path: Path) -> None:
         load_cached(midi, Path("/tmp/x.wav"), "muscriptor", "MuScriptor/muscriptor-small", None)
         is None
     )
+
+
+def test_cache_params_must_match(tmp_path: Path) -> None:
+    # Detection thresholds (frame/onset) are part of the cache key: changing
+    # them must re-run the transcription instead of reusing the old notes.
+    midi = tmp_path / "song_basic_pitch_onnx.mid"
+    midi.write_bytes(b"MThd fake")
+    result = _result(midi)
+    save_cache(result, None, {"frame_threshold": 0.2, "onset_threshold": 0.5})
+
+    hit = load_cached(
+        midi,
+        result.source,
+        "basic-pitch-onnx",
+        result.model,
+        None,
+        {"frame_threshold": 0.2, "onset_threshold": 0.5},
+    )
+    assert hit is not None
+
+    miss = load_cached(
+        midi,
+        result.source,
+        "basic-pitch-onnx",
+        result.model,
+        None,
+        {"frame_threshold": 0.3, "onset_threshold": 0.5},
+    )
+    assert miss is None
