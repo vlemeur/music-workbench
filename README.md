@@ -19,6 +19,8 @@ just run     # launch the Streamlit app, then open http://localhost:8501
 
 ## 📦 Features
 
+![Default pipeline](docs/diagrams/pipeline.svg)
+
 ### 🎚️ Stem separation
 * Upload `.wav` or `.mp3` (non-WAV is decoded once to float32 WAV and reused)
 * **Default backend: BS-RoFormer** — vendored MSST forward, in-process, 4-stem or 6-stem (vocals, drums, bass, guitar, piano, other); see [Stem separation backends](#-stem-separation-backends)
@@ -33,9 +35,9 @@ just run     # launch the Streamlit app, then open http://localhost:8501
 ### 🎹 Live harmony
 * Real-time chord detection from your MIDI keyboard, with alternatives and confidence
 * Guided ii-V-I trainer with staff notation
-* `mido` / `python-rtmidi` are locked dependencies — nothing extra to install
 
-## 🎚️ Usage
+
+## Usage
 
 ```bash
 just run     # then open http://localhost:8501
