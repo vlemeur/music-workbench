@@ -132,10 +132,14 @@ def test_unquantized_jittery_onsets_still_export(tmp_path: Path) -> None:
     assert sum(len(el.pitches) for el in parsed.recurse().notes) == 3
 
 
-def test_grouping_by_instrument(tmp_path: Path) -> None:
+def test_instruments_merged_into_single_grand_staff(tmp_path: Path) -> None:
+    """All instruments merge into one part, split into a treble + bass grand
+    staff at middle C — the final PDF is a single piano score, never one staff
+    per instrument."""
     notes = [
         Note(pitch=60, onset=0.0, offset=1.0, instrument="acoustic_piano"),
         Note(pitch=36, onset=0.0, offset=1.0, instrument="drums"),
+        Note(pitch=72, onset=0.0, offset=1.0, instrument="organ"),
     ]
     sr = score_from_transcription(
         _result(notes),
@@ -144,13 +148,29 @@ def test_grouping_by_instrument(tmp_path: Path) -> None:
         progress=lambda f, m: None,
     )
     xml = sr.musicxml_path.read_text()
-    assert xml.count("<part ") == 2
+    assert xml.count("<part ") == 2  # treble + bass, not one per instrument
     # No staff labels anymore: parts are distinguished by their notes.
     assert "<part-name>" not in xml
     parsed = converter.parse(str(sr.musicxml_path))
     parts = list(parsed.recurse().getElementsByClass("Part"))
-    part_pitches = sorted(p.recurse().notes[0].pitch.midi for p in parts)
-    assert part_pitches == [36, 60]
+    part_pitch_sets = [{p.midi for n in part.recurse().notes for p in n.pitches} for part in parts]
+    # First staff is the treble one (all >= middle C), second the bass one.
+    assert min(part_pitch_sets[0]) >= 60
+    assert max(part_pitch_sets[1]) < 60
+
+
+def test_grand_staff_treble_clef_on_top() -> None:
+    """Regression: the merged grand staff must put the treble (G) staff above
+    the bass (F) staff, even when a low instrument would sort first by name."""
+    from music_workbench.score.build import build_score
+
+    notes = [
+        Note(pitch=40, onset=0.0, offset=2.0, instrument="bass"),
+        Note(pitch=72, onset=0.0, offset=2.0, instrument="piano"),
+    ]
+    score, _ = build_score(_result(notes), None, ScoreOptions(key="C major"), "C", "major")
+    first_pitches = [p.recurse().notes[0].pitch.midi for p in score.parts]
+    assert first_pitches == [72, 40]
 
 
 def test_unknown_instrument_single_generic_part(tmp_path: Path) -> None:
@@ -380,7 +400,9 @@ def test_simultaneous_notes_become_real_chords(tmp_path: Path) -> None:
         progress=lambda f, m: None,
     )
     xml = sr.musicxml_path.read_text(encoding="utf-8")
-    assert xml.count("<note>") == 6
+    # Pitched <note> elements only: the end-of-part pad rest is also a <note>.
+    pitched = re.findall(r"<note>(?:(?!</note>).)*<pitch>", xml, re.S)
+    assert len(pitched) == 6
     assert len(re.findall(r"<chord\s*/?>", xml)) == 4  # 2 extra notes per chord
 
 

@@ -19,7 +19,7 @@ import streamlit.components.v1 as components
 
 from music_workbench.chords.detection import (
     get_chord_detection_backend,
-    list_chord_detection_backends,
+    list_ui_chord_detection_backends,
 )
 from music_workbench.chords.inspection import (
     ChordSegment,
@@ -612,7 +612,7 @@ def _render_sidebar() -> tuple[str, str, str, str]:
             selected_model = model_options[0]
             st.session_state[SESSION_KEY_SELECTED_MODEL] = selected_model
 
-        backend_ids = [backend.backend_id for backend in list_chord_detection_backends()]
+        backend_ids = [backend.backend_id for backend in list_ui_chord_detection_backends()]
         if selected_backend not in backend_ids:
             selected_backend = "chordmini_chordnet"
             st.session_state[SESSION_KEY_CHORD_BACKEND] = selected_backend
@@ -2831,28 +2831,10 @@ def _render_score_options() -> tuple[str, str, str, bool] | None:
         st.caption("Transcribe first.")
         return None
 
-    engine_labels = {
-        "music21": "Standard — one combined PDF (music21 → MusicXML → MuseScore 4)",
-        "muscriptor": (
-            "Advanced — per-instrument PDFs + guitar/bass tablatures "
-            "(MuScriptor sheets, needs MuseScore 4)"
-        ),
-    }
-    engine_ids = list(engine_labels) if result.backend == "muscriptor" else ["music21"]
-    if len(engine_ids) == 1:
-        # Single engraving engine available: no choice to offer.
-        engine = engine_ids[0]
-    else:
-        engine = st.selectbox(
-            "Engraving engine",
-            options=engine_ids,
-            format_func=lambda engine_id: engine_labels[engine_id],
-            help=(
-                "**Standard**: the whole transcription is engraved into a single PDF. "
-                "**Advanced** (only for MuScriptor transcriptions): MuseScore renders one PDF "
-                "per instrument, plus fretted tablatures for guitar/bass."
-            ),
-        )
+    # No UI choice: the final PDF is always the Standard engine — one merged
+    # piano grand staff (treble over bass), regardless of the transcription
+    # backend. The Advanced per-instrument sheets are not surfaced in the UI.
+    engine = "music21"
 
     # Key: detected value shown, editable before engraving.
     detected_key = st.session_state.get("score_detected_key", "")
@@ -2940,10 +2922,15 @@ def _run_score(options: tuple[str, str, str, bool]) -> None:
         with st.spinner("Engraving in progress (MuseScore can be slow)…"):
             score_out_dir = _track_output_dir() / "score"
             if engine == "muscriptor":
-                score_result = muscriptor_sheets(
-                    result, output_dir=score_out_dir, progress=on_progress
-                )
-            else:
+                try:
+                    score_result = muscriptor_sheets(
+                        result, output_dir=score_out_dir, progress=on_progress
+                    )
+                except SheetsUnavailableError:
+                    # Advanced unavailable at run time (e.g. MuseScore 4 missing):
+                    # silently fall back to the Standard combined PDF.
+                    engine = "music21"
+            if engine == "music21":
                 score_options = ScoreOptions(
                     key=key,
                     time_signature=time_sig,

@@ -7,6 +7,14 @@
 
 Music Workbench is a local web app for musicians, producers, and learners: upload a track, split it into stems, detect its chord progression, and practice harmony live on your MIDI keyboard.
 
+## Demo
+
+![Demo 1](docs/img/demo1.gif)
+
+![Demo 2](docs/img/demo2.gif)
+
+![Demo 3](docs/img/demo3.gif)
+
 ## 🚀 Quickstart
 
 Requires [uv](https://docs.astral.sh/uv/) and [just](https://github.com/casey/just) — Python 3.14 is installed automatically by `uv sync`:

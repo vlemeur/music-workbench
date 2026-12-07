@@ -12,6 +12,7 @@ from music_workbench.chords.detection import (
     ChordDetectionBackend,
     get_chord_detection_backend,
     list_chord_detection_backends,
+    list_ui_chord_detection_backends,
     predict_chords_from_wave,
 )
 from music_workbench.chords.inspection import (
@@ -33,6 +34,7 @@ __all__ = [
     "extract_wav_clip_bytes",
     "get_chord_detection_backend",
     "list_chord_detection_backends",
+    "list_ui_chord_detection_backends",
     "load_waveform_for_plot",
     "predict_chords_for_stem",
     "predict_chords_from_wave",

@@ -34,9 +34,8 @@ chamber excerpts — the current pipeline does not isolate chamber instruments
 
 ## 2. Decision table — one line per technology of the repo
 
-This table **exposes the criteria, it does not decide**: verdicts are the
-user's arbitrations (next phase). The "reco" column, where pre-filled, is a
-**suggestion — decision belongs to the user**.
+Decisions are **ratified** (C4 closed): the verdict column is final. The
+"reco" column records the action that follows from the verdict.
 
 Doctrine: the permissive no-prerequisite path is a **first-class criterion**,
 not a handicap.
@@ -50,7 +49,7 @@ not a handicap.
 | muscriptor-medium (+ native score engraving) | MAESTRO onset 0.885, multi 0.24–0.42 (transcription.md); only model with instrument identity | ~0.5–1.5 s/s | HF_TOKEN gated repo | MIT | ratified flagship | keep |
 | chordmini_chordnet | CSR Exact 0.492 / MajMin 0.890 (chords.md × IDMT) | ~15 s/min | local checkout + checkpoint | MIT | **ratified default** | keep as default |
 | chordmini_btc | Exact 0.490 / MajMin 0.879 (chords.md × IDMT) | ~16 s/min | same | MIT | keep-option (rich alternative) | keep-option |
-| madmom | Exact 0.232, maj/min only (chords.md × IDMT) | ~10 s/min | none | BSD + CC BY-NC-SA (non-commercial) | keep as no-prereq baseline | keep (baseline) |
+| madmom | Exact 0.232, maj/min only (chords.md × IDMT) | ~10 s/min | none | BSD + CC BY-NC-SA (non-commercial) | ratified: permissive baseline, **bench-only** (not in the UI) | bench-only |
 | MuseScore 4 (PDF engraving) | qualitative (score PDF) | slow, external binary | installed binary, not pip | GPL-3.0 (core) | keep (only engraving engine) | keep |
 | verovio | — | — | — | LGPL-3.0 | **removed** (historical line: replaced by music21 → MusicXML → MuseScore) | removed |
 

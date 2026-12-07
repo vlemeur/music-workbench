@@ -27,6 +27,10 @@ MUSESCORE_MISSING_WARNING = (
     "Install it with `brew install --cask musescore` — the MusicXML remains downloadable."
 )
 
+# Bump whenever the engraving logic changes: the cache key must not survive a
+# code change, or the app keeps serving a stale PDF (e.g. old clef order).
+SCORE_CACHE_VERSION = "2"
+
 CACHE_HIT_WARNING = "Existing score reloaded from cache (same inputs)."
 
 
@@ -41,6 +45,7 @@ def _cache_key(
         else "nomidi"
     )
     payload = {
+        "cache_version": SCORE_CACHE_VERSION,
         "midi": midi_id,
         "notes": len(result.notes),
         "key": options.key,
