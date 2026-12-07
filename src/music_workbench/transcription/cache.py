@@ -48,6 +48,37 @@ def load_cached(
     )
 
 
+def load_cached_any_params(
+    midi_path: Path,
+    source: Path,
+    backend_name: str,
+    model: str,
+    conditioning: list[str] | None,
+) -> TranscriptionResult | None:
+    """Like load_cached, but ignores the params key.
+
+    Used by the UI to pick up transcriptions produced outside the session
+    (e.g. by scripts/pipeline.py), where the exact thresholds used are unknown.
+    """
+    meta_path = sidecar_path(midi_path)
+    if not (midi_path.exists() and meta_path.exists()):
+        return None
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if meta.get("conditioning") != (conditioning or []):
+        return None
+    notes = [Note(**n) for n in meta.get("notes", [])]
+    return TranscriptionResult(
+        backend=backend_name,
+        source=source,
+        notes=notes,
+        midi_path=midi_path,
+        model=model,
+    )
+
+
 def save_cache(
     result: TranscriptionResult,
     conditioning: list[str] | None,

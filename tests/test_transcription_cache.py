@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from music_workbench.transcription.cache import load_cached, save_cache
+from music_workbench.transcription.cache import load_cached, load_cached_any_params, save_cache
 from music_workbench.transcription.models import Note, TranscriptionResult
 
 
@@ -73,3 +73,7 @@ def test_cache_params_must_match(tmp_path: Path) -> None:
         {"frame_threshold": 0.3, "onset_threshold": 0.5},
     )
     assert miss is None
+
+    # ...but the relaxed variant (UI picking up CLI/pipeline output) ignores params.
+    relaxed = load_cached_any_params(midi, result.source, "basic-pitch-onnx", result.model, None)
+    assert relaxed is not None and relaxed.notes == result.notes

@@ -114,6 +114,7 @@ SESSION_KEY_CHORDS_LAB: str = "chords_lab_name"
 SESSION_KEY_TRANSCRIPTION_BACKEND: str = "transcription_backend"
 SESSION_KEY_MUSCRIPTOR_MODEL: str = "muscriptor_model"
 SESSION_KEY_TRANSCRIPTION_RESULT: str = "transcription_result"
+SESSION_KEY_TRANSCRIPTION_SOURCE: str = "transcription_source"
 SESSION_KEY_SCORE_RESULT: str = "score_result"
 
 # Live Harmony session state keys
@@ -1137,6 +1138,26 @@ def _track_output_dir() -> Path:
     return OUTPUT_DIR / (track or "misc")
 
 
+def _load_cached_transcription(input_wav: Path, source_key: str) -> None:
+    """Load a transcription already on disk (e.g. from scripts/pipeline.py).
+
+    The UI otherwise only knows transcriptions from its own session; this makes
+    CLI/pipeline caches visible so the Score action is usable immediately.
+    """
+    from music_workbench.transcription.basic_pitch_onnx.backend import DEFAULT_MODEL_REPO_ID
+    from music_workbench.transcription.cache import load_cached_any_params
+
+    midi = _track_output_dir() / "transcription" / f"{source_key}_basic_pitch_onnx.mid"
+    if not midi.exists():
+        return
+    result = load_cached_any_params(
+        midi, input_wav, "basic-pitch-onnx", DEFAULT_MODEL_REPO_ID, None
+    )
+    if result is not None:
+        st.session_state[SESSION_KEY_TRANSCRIPTION_RESULT] = result
+        st.session_state[SESSION_KEY_TRANSCRIPTION_SOURCE] = str(input_wav)
+
+
 def _get_existing_stems_dir() -> Path | None:
     """
     Return the stems directory stored in session state if it still exists.
@@ -1526,6 +1547,18 @@ def _render_analysis_tab() -> None:
             times_s, mono, duration_s, output_lab, config, lab_offset_s=lab_offset_s
         )
         _render_playback_controls(input_wav=input_wav, duration_s=float(duration_s))
+
+    # The session transcription must match the current working clip: when the
+    # stem or zoom range changes, drop the stale result (and the stale score),
+    # then pick up a transcription already on disk (e.g. from just pipeline) —
+    # but only for the full track, not a zoom clip.
+    stored_source = st.session_state.get(SESSION_KEY_TRANSCRIPTION_SOURCE)
+    if stored_source is not None and stored_source != str(working_wav):
+        st.session_state[SESSION_KEY_TRANSCRIPTION_RESULT] = None
+        st.session_state[SESSION_KEY_TRANSCRIPTION_SOURCE] = None
+        st.session_state[SESSION_KEY_SCORE_RESULT] = None
+    if st.session_state.get(SESSION_KEY_TRANSCRIPTION_RESULT) is None and not is_subrange:
+        _load_cached_transcription(input_wav, source_key)
 
     # --- Actions: chords / transcription / score run on the working clip ---
     with st.container(border=True):
@@ -2707,6 +2740,7 @@ def _run_transcription(
             st.error(str(exc))
             return
     st.session_state[SESSION_KEY_TRANSCRIPTION_RESULT] = result
+    st.session_state[SESSION_KEY_TRANSCRIPTION_SOURCE] = str(input_wav)
 
 
 def _render_transcription_result(result: TranscriptionResult) -> None:
