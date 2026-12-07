@@ -110,6 +110,7 @@ SESSION_KEY_CHORD_BACKEND: str = "chord_backend"
 SESSION_KEY_CHORD_SINGLE_HAND: str = "chord_single_hand"
 SESSION_KEY_ANALYSIS_STEM: str = "analysis_stem"
 SESSION_KEY_ANALYSIS_SOURCE: str = "analysis_source"
+SESSION_KEY_CHORDS_LAB: str = "chords_lab_name"
 SESSION_KEY_TRANSCRIPTION_BACKEND: str = "transcription_backend"
 SESSION_KEY_MUSCRIPTOR_MODEL: str = "muscriptor_model"
 SESSION_KEY_TRANSCRIPTION_RESULT: str = "transcription_result"
@@ -1415,6 +1416,9 @@ def _render_analysis_tab() -> None:
             working_wav = input_wav
             lab_offset_s = 0.0
             output_lab = stems_dir / f"chords_{source_key}_{selected_backend}.lab"
+        # The score's chord grid must match the exact lab of the current
+        # source AND zoom range — never a stale lab from another range.
+        st.session_state[SESSION_KEY_CHORDS_LAB] = output_lab.name
         segments = _render_chords_plot(
             times_s, mono, duration_s, output_lab, config, lab_offset_s=lab_offset_s
         )
@@ -2655,31 +2659,22 @@ COMMON_KEYS: tuple[str, ...] = tuple(
 
 
 def _find_chords_lab() -> Path | None:
-    """Most recent chords lab for the current analysis source, if any.
+    """The chords lab for the current source AND zoom range, if it exists.
 
-    Labs are named chords_{source}_{backend}[_zoom_...].lab; filtering on the
-    source prefix avoids picking up another stem's chord grid.
+    The exact lab name is stored in session state when the Analysis tab renders
+    (chords_{source}_{backend}.lab, or ..._zoom_{start}_{end}.lab in zoom mode),
+    so the score chord grid can never pick up a stale lab from another stem or
+    another time range.
     """
     stems_dir_str = st.session_state.get(SESSION_KEY_STEMS_DIR)
-    if not stems_dir_str:
+    lab_name = st.session_state.get(SESSION_KEY_CHORDS_LAB)
+    if not stems_dir_str or not lab_name:
         return None
     from urllib.parse import unquote
 
     stems_dir = Path(unquote(str(stems_dir_str)))
-    if not stems_dir.exists():
-        return None
-    source_key = str(st.session_state.get(SESSION_KEY_ANALYSIS_SOURCE, ""))
-    prefix = f"chords_{source_key}_" if source_key else "chords_"
-    labs = sorted(
-        (p for p in stems_dir.glob("chords_*.lab") if p.name.startswith(prefix)),
-        key=lambda p: p.stat().st_mtime,
-        reverse=True,
-    )
-    if not labs:
-        # Fallback: legacy labs named chords_{backend}.lab (before per-stem
-        # naming) so existing predictions still feed the score chord grid.
-        labs = sorted(stems_dir.glob("chords_*.lab"), key=lambda p: p.stat().st_mtime, reverse=True)
-    return labs[0] if labs else None
+    lab = stems_dir / str(lab_name)
+    return lab if lab.exists() else None
 
 
 def _render_score_options() -> tuple[str, str, str, bool] | None:
@@ -2735,6 +2730,12 @@ def _render_score_options() -> tuple[str, str, str, bool] | None:
     return engine, key_choice, time_sig, include_chords
 
 
+def _format_timestamp(seconds: float) -> str:
+    """Format seconds as m:ss for the score title (zoom range)."""
+    total = max(0, int(round(seconds)))
+    return f"{total // 60}:{total % 60:02d}"
+
+
 def _normalize_score_key(key_choice: str, detected_key: str) -> str | None:
     """Map the Key selectbox value to a ScoreOptions key (None = auto-detect).
 
@@ -2779,10 +2780,15 @@ def _run_score(options: tuple[str, str, str, bool]) -> None:
     detected_key = str(st.session_state.get("score_detected_key", ""))
     key = _normalize_score_key(key_choice, detected_key)
 
-    # Title: "track name - stem name" when both are known.
+    # Title: "track name - stem name" when both are known, plus the zoom range
+    # as timestamps when the analysis runs on a sub-range.
     track_name = str(st.session_state.get(SESSION_KEY_TRACK_NAME, ""))
     source_key = str(st.session_state.get(SESSION_KEY_ANALYSIS_SOURCE, ""))
     title = f"{track_name} - {source_key}" if track_name and source_key else (source_key or None)
+    if title and st.session_state.get(SESSION_KEY_ZOOM, False):
+        start = float(st.session_state.get(SESSION_KEY_ZOOM_START_S, 0.0))
+        end = float(st.session_state.get(SESSION_KEY_ZOOM_END_S, 0.0))
+        title = f"{title} ({_format_timestamp(start)}–{_format_timestamp(end)})"
 
     chords_lab = _find_chords_lab()
     chords = read_chords_lab(chords_lab) if (include_chords and chords_lab) else None

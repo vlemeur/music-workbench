@@ -31,3 +31,12 @@ def test_normalize_score_key_treats_detected_key_as_auto() -> None:
     assert _normalize_score_key("C major", "C major") is None
     assert _normalize_score_key("G major", "C major") == "G major"
     assert _normalize_score_key("C major", "") == "C major"
+
+
+def test_format_timestamp() -> None:
+    from music_workbench.ui.app import _format_timestamp
+
+    assert _format_timestamp(0.0) == "0:00"
+    assert _format_timestamp(20.4) == "0:20"
+    assert _format_timestamp(75.0) == "1:15"
+    assert _format_timestamp(600.0) == "10:00"
