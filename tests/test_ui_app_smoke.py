@@ -51,3 +51,5 @@ def test_synced_player_html_targets_stem_audios_only() -> None:
     assert 'querySelectorAll("audio")' in html
     assert "/media/" in html
     assert ".currentTime" in html and ".muted" in html
+    assert "prefers-color-scheme: dark" in html  # dark-mode readable
+    assert "&#9654;" in html  # play glyph

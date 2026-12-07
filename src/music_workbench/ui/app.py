@@ -928,7 +928,8 @@ def _render_stems_block(
         key=f"sync_players_{track_name}",
     )
     if sync:
-        components.html(_synced_player_html(stems), height=110 + 28 * len(stems))
+        n_rows = -(-len(stems) // 3)  # ceil: 3 mute checkboxes per row
+        components.html(_synced_player_html(stems), height=64 + 24 * n_rows, scrolling=False)
     for row_start in range(0, len(stems), 2):
         cols = st.columns(2)
         for col, stem in zip(cols, stems[row_start : row_start + 2], strict=False):
@@ -948,9 +949,23 @@ def _synced_player_html(stems: list[str]) -> str:
     """
     labels = ", ".join(f'"{s}"' for s in stems)
     return f"""
-<div style="font-family: sans-serif; font-size: 13px;">
+<style>
+  #sync-transport {{ color: #1a1a1a; }}
+  #sync-transport button {{
+    background: #f0f2f6; color: #1a1a1a; border: 1px solid #ccc;
+    border-radius: 6px; cursor: pointer;
+  }}
+  @media (prefers-color-scheme: dark) {{
+    #sync-transport {{ color: #fafafa; }}
+    #sync-transport button {{
+      background: #262730; color: #fafafa; border: 1px solid #555;
+    }}
+  }}
+</style>
+<div id="sync-transport" style="font-family: sans-serif; font-size: 13px; margin: 0;">
   <div style="display: flex; align-items: center; gap: 10px;">
-    <button id="pp" style="width: 90px;">Play all</button>
+    <button id="pp" style="width: 44px; font-size: 15px;"
+            title="Play/pause all stems">&#9654;</button>
     <input id="seek" type="range" min="0" max="1000" value="0" style="flex: 1;">
     <span id="time" style="min-width: 90px; text-align: right;">0:00 / 0:00</span>
   </div>
@@ -967,7 +982,7 @@ def _synced_player_html(stems: list[str]) -> str:
   var time = document.getElementById("time");
   var mutes = document.getElementById("mutes");
   if (!auds.length) {{
-    pp.textContent = "No stem players found"; pp.disabled = true; return;
+    pp.textContent = "?"; pp.disabled = true; pp.title = "No stem players found"; return;
   }}
   function fmt(s) {{
     s = Math.max(0, Math.floor(s || 0));
@@ -988,7 +1003,8 @@ def _synced_player_html(stems: list[str]) -> str:
   pp.addEventListener("click", function() {{
     var anyPaused = auds.some(function(a) {{ return a.paused; }});
     auds.forEach(function(a) {{ if (anyPaused) {{ a.play(); }} else {{ a.pause(); }} }});
-    pp.textContent = anyPaused ? "Pause all" : "Play all";
+    pp.innerHTML = anyPaused ? "&#10074;&#10074;" : "&#9654;";
+    pp.title = anyPaused ? "Pause all" : "Play all";
   }});
   seek.addEventListener("input", function() {{
     var t = (seek.value / 1000) * duration();
@@ -1032,7 +1048,12 @@ def _render_split_tab(model: str, backend: str = "demucs") -> None:
             _render_stems_block(
                 stems_dir=stored_stems_dir,
                 stems_paths=stored_stems,
-                track_name=stored_stems_dir.name,
+                # Layout outputs/<track>/stems_<model>/: the track is the parent.
+                track_name=(
+                    stored_stems_dir.parent.name
+                    if stored_stems_dir.name.startswith("stems_")
+                    else stored_stems_dir.name
+                ),
                 model=model,
             )
             st.markdown("---")
