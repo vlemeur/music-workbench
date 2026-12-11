@@ -58,7 +58,13 @@ from music_workbench.separation import (
     SEPARATION_BACKENDS,
 )
 from music_workbench.separation.bs_roformer_backend import missing_prerequisites
-from music_workbench.separation.workspace import list_stems_wav, read_stems, run_split, zip_stems
+from music_workbench.separation.workspace import (
+    list_stems_wav,
+    mix_all_except,
+    read_stems,
+    run_split,
+    zip_stems,
+)
 from music_workbench.ui.theme import inject_ui_tweaks, render_theme_toggle
 
 if TYPE_CHECKING:
@@ -903,7 +909,24 @@ def _render_stems_block(
     -------
     None
     """
+    stems_paths = dict(stems_paths)
+    # Derived mixes previously written on disk (all_except_<stem>.wav) show up again.
+    for extra in sorted(stems_dir.glob("all_except_*.wav")):
+        stems_paths.setdefault(extra.stem, extra)
+
     stems = list(stems_paths.keys())
+    excluded = st.selectbox(
+        "Add a mix of all stems except…",
+        options=["—"] + stems,
+        key=f"mix_except_{track_name}_{model}",
+        help="Writes all_except_<stem>.wav next to the stems (e.g. no vocals).",
+    )
+    if excluded != "—":
+        mix_path = mix_all_except(stems_dir=stems_dir, stems=stems, excluded=excluded)
+        if mix_path is not None and mix_path.stem not in stems_paths:
+            stems_paths[mix_path.stem] = mix_path
+            stems = list(stems_paths.keys())
+
     stems_bytes = read_stems(stems_dir=stems_dir, stems=stems)
     zip_bytes = zip_stems(stems_dir=stems_dir, stems=stems)
 
