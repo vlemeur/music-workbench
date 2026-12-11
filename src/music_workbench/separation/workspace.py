@@ -3,6 +3,10 @@ from __future__ import annotations
 import zipfile
 from pathlib import Path
 
+import numpy as np
+import soundfile as sf
+
+from music_workbench import logger
 from music_workbench.progress import ProgressCallback, ProgressReporter
 from music_workbench.separation.bs_roformer_backend import (
     run_bs_roformer,
@@ -91,3 +95,47 @@ def list_stems_wav(stems_dir: Path, stems: list[str]) -> dict[str, Path]:
         if wav_path.exists():
             existing[stem] = wav_path
     return existing
+
+
+def mix_all_except(
+    stems_dir: Path,
+    stems: list[str],
+    excluded: str,
+    out_name: str | None = None,
+) -> Path | None:
+    """Write one WAV mixing every stem except `excluded` (e.g. instrumental without vocals).
+
+    The mix is the plain sum of the remaining stems, clipped to [-1, 1], written
+    next to the stems as ``all_except_<excluded>.wav``. An existing mix is reused
+    as-is (idempotent across UI reruns).
+
+    Returns the mix path, or None if `excluded` is not one of `stems` or no other
+    stem file exists on disk.
+    """
+    if excluded not in stems:
+        return None
+    keep = [s for s in stems if s != excluded and (stems_dir / f"{s}.wav").exists()]
+    if not keep:
+        return None
+
+    out_path = stems_dir / f"{out_name or f'all_except_{excluded}'}.wav"
+    if out_path.exists():
+        return out_path
+
+    mix: np.ndarray | None = None
+    sample_rate: int | None = None
+    for stem in keep:
+        data, sr = sf.read(str(stems_dir / f"{stem}.wav"), dtype="float32", always_2d=True)
+        if sample_rate is None:
+            sample_rate = sr
+        elif sr != sample_rate:
+            logger.warning("Skipping %s: sample rate %s != %s", stem, sr, sample_rate)
+            continue
+        mix = data if mix is None else mix + data
+    if mix is None or sample_rate is None:
+        return None
+
+    np.clip(mix, -1.0, 1.0, out=mix)
+    sf.write(out_path, mix, sample_rate, subtype="FLOAT")
+    logger.info("🎚️ Wrote mix of all stems except '%s': %s", excluded, out_path.name)
+    return out_path

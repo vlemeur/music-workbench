@@ -21,6 +21,7 @@ from music_workbench.separation.filters import apply_simple_filters
 from music_workbench.separation.workspace import (
     SEPARATION_BACKENDS,
     list_stems_wav,
+    mix_all_except,
     read_stems,
     run_split,
     zip_stems,
@@ -41,6 +42,7 @@ __all__ = [
     "ensure_wav",
     "find_audio_files",
     "list_stems_wav",
+    "mix_all_except",
     "read_stems",
     "run_bs_roformer",
     "run_demucs",
