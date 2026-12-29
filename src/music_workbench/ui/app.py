@@ -41,6 +41,7 @@ from music_workbench.live_harmony.midi import MIDI_NOTE_TO_NAME, MIDIDeviceQuery
 from music_workbench.live_harmony.trainer import (
     VISIBLE_MAJOR_KEYS,
     VISIBLE_MINOR_KEYS,
+    NoteMatchResult,
     build_visible_exercises,
     compare_note_sets,
     display_chord_symbol,
@@ -48,6 +49,7 @@ from music_workbench.live_harmony.trainer import (
     render_detected_voicing_gallery,
     render_played_chord_gallery,
     render_progression_svg,
+    respell_played_notes,
 )
 from music_workbench.progress import ProgressCallback
 from music_workbench.separation import (
@@ -138,14 +140,12 @@ SESSION_KEY_LIVE_CHART_NAME: str = "live_chord_chart_name"
 SESSION_KEY_LIVE_CHART_SINGLE_HAND: str = "live_chord_chart_single_hand"
 SESSION_KEY_LIVE_CHART_EXPORT_FORMAT: str = "live_chord_chart_export_format"
 SESSION_KEY_251_MODE: str = "trainer_251_mode"
-SESSION_KEY_251_KEY: str = "trainer_251_key"
 SESSION_KEY_251_VARIANT: str = "trainer_251_variant"
 SESSION_KEY_251_STEP: str = "trainer_251_step"
-SESSION_KEY_251_AUTO_ADVANCE: str = "trainer_251_auto_advance"
 SESSION_KEY_251_LAST_MATCHED_STEP: str = "trainer_251_last_matched_step"
-SESSION_KEY_251_CHAIN_MODE: str = "trainer_251_chain_mode"
 SESSION_KEY_251_CHAIN_KEYS: str = "trainer_251_chain_keys"
 SESSION_KEY_251_CHAIN_INDEX: str = "trainer_251_chain_index"
+SESSION_KEY_251_CONFIG_SIGNATURE: str = "trainer_251_config_signature"
 SESSION_KEY_MIDI_SELECTED_DEVICE: str = "live_selected_device"
 SESSION_KEY_MIDI_QUERY_CACHE: str = "live_midi_query_cache"
 SESSION_KEY_MIDI_QUERY_CACHE_TS: str = "live_midi_query_cache_ts"
@@ -1702,22 +1702,18 @@ def _init_live_harmony_state() -> None:
         st.session_state[SESSION_KEY_LIVE_CHART_EXPORT_FORMAT] = "Text"
     if SESSION_KEY_251_MODE not in st.session_state:
         st.session_state[SESSION_KEY_251_MODE] = "major"
-    if SESSION_KEY_251_KEY not in st.session_state:
-        st.session_state[SESSION_KEY_251_KEY] = VISIBLE_MAJOR_KEYS[0]
     if SESSION_KEY_251_VARIANT not in st.session_state:
         st.session_state[SESSION_KEY_251_VARIANT] = "Type A"
     if SESSION_KEY_251_STEP not in st.session_state:
         st.session_state[SESSION_KEY_251_STEP] = 0
-    if SESSION_KEY_251_AUTO_ADVANCE not in st.session_state:
-        st.session_state[SESSION_KEY_251_AUTO_ADVANCE] = True
     if SESSION_KEY_251_LAST_MATCHED_STEP not in st.session_state:
         st.session_state[SESSION_KEY_251_LAST_MATCHED_STEP] = None
-    if SESSION_KEY_251_CHAIN_MODE not in st.session_state:
-        st.session_state[SESSION_KEY_251_CHAIN_MODE] = False
     if SESSION_KEY_251_CHAIN_KEYS not in st.session_state:
         st.session_state[SESSION_KEY_251_CHAIN_KEYS] = [VISIBLE_MAJOR_KEYS[0]]
     if SESSION_KEY_251_CHAIN_INDEX not in st.session_state:
         st.session_state[SESSION_KEY_251_CHAIN_INDEX] = 0
+    if SESSION_KEY_251_CONFIG_SIGNATURE not in st.session_state:
+        st.session_state[SESSION_KEY_251_CONFIG_SIGNATURE] = ""
     if SESSION_KEY_MIDI_SELECTED_DEVICE not in st.session_state:
         st.session_state[SESSION_KEY_MIDI_SELECTED_DEVICE] = None
     if SESSION_KEY_MIDI_QUERY_CACHE not in st.session_state:
@@ -2242,12 +2238,13 @@ def _render_live_harmony_tab() -> None:
 
 
 def _render_251_trainer(current_notes: list[str]) -> None:
-    """Render guided ii-V-I practice with target voicings and staff notation."""
+    """Render guided ii-V-I sequence practice with target voicings on staff."""
     st.subheader("251 Trainer")
     st.markdown(
         """
-        Practice guided `ii-V-I` voicings with a target progression on staff.
-        The trainer validates the current step and can auto-advance when the voicing matches.
+        Pick a mode, a sequence of keys and a voicing type, then play each target
+        voicing on staff. The trainer advances through the sequence automatically
+        whenever the current voicing is matched exactly.
         """
     )
 
@@ -2258,73 +2255,42 @@ def _render_251_trainer(current_notes: list[str]) -> None:
         key=SESSION_KEY_251_MODE,
     )
     key_options = VISIBLE_MAJOR_KEYS if mode == "major" else VISIBLE_MINOR_KEYS
-    current_key = st.session_state.get(SESSION_KEY_251_KEY, key_options[0])
-    if current_key not in key_options:
-        st.session_state[SESSION_KEY_251_KEY] = key_options[0]
-        st.session_state[SESSION_KEY_251_STEP] = 0
-        current_key = key_options[0]
-    _sync_251_chain_state(key_options=key_options, fallback_key=current_key)
+    _sync_251_chain_state(key_options=key_options)
 
-    col1, col2, col3, col4, col5 = st.columns([1.2, 1, 1, 1, 1])
+    col1, col2 = st.columns([2, 1])
     with col1:
-        selected_key = st.selectbox(
-            "Key",
-            options=key_options,
-            key=SESSION_KEY_251_KEY,
-            disabled=st.session_state.get(SESSION_KEY_251_CHAIN_MODE, False),
-        )
-    with col2:
-        st.selectbox(
-            "Voicing",
-            options=["Type A", "Type B"],
-            key=SESSION_KEY_251_VARIANT,
-        )
-    with col3:
-        st.toggle(
-            "Auto-advance",
-            key=SESSION_KEY_251_AUTO_ADVANCE,
-            help="Advance to the next chord when the current target voicing is matched exactly.",
-        )
-    with col4:
-        if st.button("Restart", width="stretch"):
-            st.session_state[SESSION_KEY_251_STEP] = 0
-            st.session_state[SESSION_KEY_251_CHAIN_INDEX] = 0
-            st.session_state[SESSION_KEY_251_LAST_MATCHED_STEP] = None
-            st.rerun()
-    with col5:
-        st.toggle(
-            "Chain keys",
-            key=SESSION_KEY_251_CHAIN_MODE,
-            help="Practice several keys in sequence "
-            "and move on only after validating the current chord.",
-        )
-
-    chain_mode = st.session_state.get(SESSION_KEY_251_CHAIN_MODE, False)
-    if chain_mode:
         selected_chain_keys = st.multiselect(
             "Keys sequence",
             options=key_options,
             key=SESSION_KEY_251_CHAIN_KEYS,
-            help="The trainer will walk through these keys in order.",
+            help="The trainer walks through these keys in order, one ii-V-I per key.",
         )
-        if not selected_chain_keys:
-            st.session_state[SESSION_KEY_251_CHAIN_KEYS] = [selected_key]
-            selected_chain_keys = st.session_state[SESSION_KEY_251_CHAIN_KEYS]
-        chain_index = min(
-            int(st.session_state.get(SESSION_KEY_251_CHAIN_INDEX, 0)),
-            len(selected_chain_keys) - 1,
-        )
-        st.session_state[SESSION_KEY_251_CHAIN_INDEX] = chain_index
-        selected_key = selected_chain_keys[chain_index]
-        st.caption(
-            f"Sequence {chain_index + 1}/{len(selected_chain_keys)}: current key `{selected_key}`"
+    with col2:
+        variant = st.selectbox(
+            "Voicing",
+            options=["Type A", "Type B"],
+            key=SESSION_KEY_251_VARIANT,
         )
 
-    exercise_id = (
-        f"{st.session_state[SESSION_KEY_251_MODE]}:"
-        f"{selected_key}:"
-        f"{st.session_state[SESSION_KEY_251_VARIANT]}"
+    chain_keys = selected_chain_keys or [key_options[0]]
+    if not selected_chain_keys:
+        st.caption(f"No key selected — practicing `{key_options[0]}` by default.")
+
+    # Reset progress whenever the practice configuration changes.
+    config_signature = f"{mode}|{variant}|{','.join(chain_keys)}"
+    if st.session_state.get(SESSION_KEY_251_CONFIG_SIGNATURE) != config_signature:
+        st.session_state[SESSION_KEY_251_CONFIG_SIGNATURE] = config_signature
+        st.session_state[SESSION_KEY_251_STEP] = 0
+        st.session_state[SESSION_KEY_251_CHAIN_INDEX] = 0
+        st.session_state[SESSION_KEY_251_LAST_MATCHED_STEP] = None
+
+    chain_index = min(
+        int(st.session_state.get(SESSION_KEY_251_CHAIN_INDEX, 0)), len(chain_keys) - 1
     )
+    st.session_state[SESSION_KEY_251_CHAIN_INDEX] = chain_index
+    selected_key = chain_keys[chain_index]
+
+    exercise_id = f"{mode}:{selected_key}:{variant}"
     exercise = VISIBLE_251_EXERCISES[exercise_id]
 
     current_step = int(st.session_state.get(SESSION_KEY_251_STEP, 0))
@@ -2335,31 +2301,28 @@ def _render_251_trainer(current_notes: list[str]) -> None:
         match_result=match_result,
         step_index=current_step,
         num_steps=len(exercise.steps),
+        chain_index=chain_index,
+        num_keys=len(chain_keys),
     )
 
-    nav1, nav2, nav3 = st.columns([1, 1, 2])
-    with nav1:
-        if st.button("← Previous", width="stretch", disabled=current_step == 0):
-            st.session_state[SESSION_KEY_251_STEP] = current_step - 1
-            st.session_state[SESSION_KEY_251_LAST_MATCHED_STEP] = None
-            st.rerun()
-    with nav2:
-        if st.button(
-            "Next →",
-            width="stretch",
-            disabled=chain_mode or current_step >= len(exercise.steps) - 1,
-        ):
-            st.session_state[SESSION_KEY_251_STEP] = current_step + 1
-            st.session_state[SESSION_KEY_251_LAST_MATCHED_STEP] = None
-            st.rerun()
-    with nav3:
-        suffix = f" in `{selected_key}`" if chain_mode else ""
-        st.caption(f"Step {current_step + 1}/{len(exercise.steps)}: target `{step.symbol}`{suffix}")
+    sequence_complete = (
+        match_result.exact
+        and current_step >= len(exercise.steps) - 1
+        and chain_index >= len(chain_keys) - 1
+    )
+
+    st.caption(
+        f"Sequence {chain_index + 1}/{len(chain_keys)} — key `{selected_key}`, "
+        f"step {current_step + 1}/{len(exercise.steps)}: target `{step.symbol}`"
+    )
 
     status_col1, status_col2, status_col3 = st.columns([1.2, 1.2, 2.2])
     with status_col1:
         if match_result.exact:
-            st.success("Exact voicing match")
+            if sequence_complete:
+                st.success("Exact voicing match — sequence complete!")
+            else:
+                st.success("Exact voicing match")
         elif match_result.pitch_class_only:
             st.info("Right chord tones, different octave/spacing")
         elif current_notes:
@@ -2371,7 +2334,12 @@ def _render_251_trainer(current_notes: list[str]) -> None:
         st.code(", ".join(step.expected_notes))
     with status_col3:
         st.caption("Played")
-        st.code(", ".join(current_notes) if current_notes else "No notes")
+        played_display = (
+            ", ".join(respell_played_notes(current_notes, exercise, current_step))
+            if current_notes
+            else "No notes"
+        )
+        st.code(played_display)
 
     st.markdown(
         render_progression_svg(exercise, active_step=current_step, played_notes=current_notes),
@@ -2385,37 +2353,39 @@ def _render_251_trainer(current_notes: list[str]) -> None:
         )
 
 
-def _maybe_auto_advance_251(*, match_result, step_index: int, num_steps: int) -> None:
-    """Advance the trainer when auto-advance is enabled and the voicing is correct."""
-    if not st.session_state.get(SESSION_KEY_251_AUTO_ADVANCE, True):
-        return
-
-    last_matched_step = st.session_state.get(SESSION_KEY_251_LAST_MATCHED_STEP)
-    if match_result.exact and last_matched_step != step_index:
-        st.session_state[SESSION_KEY_251_LAST_MATCHED_STEP] = step_index
-        if step_index < num_steps - 1:
-            st.session_state[SESSION_KEY_251_STEP] = step_index + 1
-            st.rerun()
-        if st.session_state.get(SESSION_KEY_251_CHAIN_MODE, False):
-            chain_keys = st.session_state.get(SESSION_KEY_251_CHAIN_KEYS, [])
-            chain_index = int(st.session_state.get(SESSION_KEY_251_CHAIN_INDEX, 0))
-            if chain_index < len(chain_keys) - 1:
-                st.session_state[SESSION_KEY_251_CHAIN_INDEX] = chain_index + 1
-                st.session_state[SESSION_KEY_251_STEP] = 0
-                st.session_state[SESSION_KEY_251_LAST_MATCHED_STEP] = None
-                st.rerun()
-        return
-
+def _maybe_auto_advance_251(
+    *,
+    match_result: NoteMatchResult,
+    step_index: int,
+    num_steps: int,
+    chain_index: int,
+    num_keys: int,
+) -> None:
+    """Advance through the key sequence when the current voicing is matched exactly."""
     if not match_result.exact:
         st.session_state[SESSION_KEY_251_LAST_MATCHED_STEP] = None
+        return
+
+    if st.session_state.get(SESSION_KEY_251_LAST_MATCHED_STEP) == step_index:
+        return
+
+    st.session_state[SESSION_KEY_251_LAST_MATCHED_STEP] = step_index
+    if step_index < num_steps - 1:
+        st.session_state[SESSION_KEY_251_STEP] = step_index + 1
+        st.rerun()
+    if chain_index < num_keys - 1:
+        st.session_state[SESSION_KEY_251_CHAIN_INDEX] = chain_index + 1
+        st.session_state[SESSION_KEY_251_STEP] = 0
+        st.session_state[SESSION_KEY_251_LAST_MATCHED_STEP] = None
+        st.rerun()
 
 
-def _sync_251_chain_state(*, key_options: list[str], fallback_key: str) -> None:
-    """Keep chained-key practice state aligned with the currently selected mode."""
-    chain_keys = st.session_state.get(SESSION_KEY_251_CHAIN_KEYS, [fallback_key])
+def _sync_251_chain_state(*, key_options: list[str]) -> None:
+    """Keep the key sequence valid for the current mode and clamp the sequence index."""
+    chain_keys = st.session_state.get(SESSION_KEY_251_CHAIN_KEYS, [key_options[0]])
     filtered_keys = [key_name for key_name in chain_keys if key_name in key_options]
     if not filtered_keys:
-        filtered_keys = [fallback_key]
+        filtered_keys = [key_options[0]]
     if filtered_keys != chain_keys:
         st.session_state[SESSION_KEY_251_CHAIN_KEYS] = filtered_keys
 

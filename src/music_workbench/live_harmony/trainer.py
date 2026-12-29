@@ -9,7 +9,7 @@ from math import ceil
 from pathlib import Path
 
 import verovio
-from music21 import chord, clef, expressions, key, layout, meter, musicxml, note, stream
+from music21 import chord, clef, expressions, key, layout, meter, musicxml, note, pitch, stream
 
 from music_workbench.live_harmony.chord_library import get_chord_notes
 
@@ -411,6 +411,34 @@ def midi_to_note_name(midi_note: int, *, prefer_flats: bool) -> str:
     return f"{note_names[pitch_class]}{octave}"
 
 
+def respell_played_note(note_name: str, step: TrainerStep, prefer_flats: bool) -> str:
+    """Respell a played note with the expected step's spelling.
+
+    MIDI note names always use sharps, and a generic key-based respelling can
+    write the same piano key differently than the expected voicing (C# vs Db).
+    Reuse the expected spelling per pitch class so both panels write the same
+    notes the same way; notes outside the expected voicing fall back to the
+    key's flat/sharp preference.
+    """
+    midi_note = note_name_to_midi(note_name)
+    pitch_class = midi_note % 12
+    octave = (midi_note // 12) - 1
+    for expected in step.expected_notes:
+        base = re.sub(r"-?\d+$", "", expected)
+        if NOTE_NAME_TO_PITCH_CLASS[base] == pitch_class:
+            return f"{base}{octave}"
+    return midi_to_note_name(midi_note, prefer_flats=prefer_flats)
+
+
+def respell_played_notes(
+    notes: list[str], exercise: TrainerExercise, active_step: int
+) -> list[str]:
+    """Respell played notes with the active step's spelling (see respell_played_note)."""
+    step = exercise.steps[active_step]
+    prefer_flats = _exercise_prefers_flats(exercise)
+    return [respell_played_note(note_name, step, prefer_flats) for note_name in notes]
+
+
 def compare_note_sets(expected: list[str] | tuple[str, ...], played: list[str]) -> NoteMatchResult:
     expected_midis = tuple(sorted(note_name_to_midi(note_name) for note_name in expected))
     played_midis = tuple(sorted(note_name_to_midi(note_name) for note_name in played))
@@ -462,9 +490,11 @@ def build_minor_exercise(*, key: str, variant: str) -> TrainerExercise:
             symbol=symbol,
             expected_notes=notes,
             display_notes=notes,
-            lower_notes=notes,
-            upper_notes=(),
-            staff="bass",
+            # one-hand shapes straddling middle C read best split across a
+            # grand staff: below C4 in bass clef, C4 and above in treble
+            lower_notes=tuple(n for n in notes if note_name_to_midi(n) < 60),
+            upper_notes=tuple(n for n in notes if note_name_to_midi(n) >= 60),
+            staff="grand",
         )
         for symbol, notes in voicings
     )
@@ -488,14 +518,14 @@ def render_progression_svg(
 
     played_svg = ""
     if played_notes:
+        step = exercise.steps[active_step]
         prefer_flats = _exercise_prefers_flats(exercise)
         respelled_played_notes = tuple(
-            midi_to_note_name(note_name_to_midi(note_name), prefer_flats=prefer_flats)
-            for note_name in played_notes
+            respell_played_note(note_name, step, prefer_flats) for note_name in played_notes
         )
-        played_upper, played_lower = _split_played_notes_for_staff(
+        played_upper, played_lower = _split_played_notes_for_step(
             played_notes=list(respelled_played_notes),
-            staff=exercise.steps[active_step].staff,
+            step=step,
         )
         played_step = TrainerStep(
             symbol="Played",
@@ -503,7 +533,7 @@ def render_progression_svg(
             display_notes=respelled_played_notes,
             lower_notes=played_lower,
             upper_notes=played_upper,
-            staff=exercise.steps[active_step].staff,
+            staff=step.staff,
         )
         played_svg = (
             '<div class="trainer-played">'
@@ -820,32 +850,57 @@ def _render_step_legend(*, exercise: TrainerExercise, active_step: int) -> str:
 @lru_cache(maxsize=128)
 def _detected_progression_musicxml(steps: tuple[TrainerStep, ...]) -> str:
     score = _build_detected_progression_score(steps)
+    _normalize_accidental_display(score)
     return musicxml.m21ToXml.GeneralObjectExporter(score).parse().decode("utf-8")
 
 
 @lru_cache(maxsize=128)
 def _exercise_musicxml(exercise: TrainerExercise) -> str:
     score = _build_music21_score(exercise)
+    _normalize_accidental_display(score)
     return musicxml.m21ToXml.GeneralObjectExporter(score).parse().decode("utf-8")
 
 
 @lru_cache(maxsize=256)
 def _single_step_musicxml(step: TrainerStep, key_signature_sharps: int = 0) -> str:
     score = _build_single_step_score(step, key_signature_sharps=key_signature_sharps)
+    _normalize_accidental_display(score)
     return musicxml.m21ToXml.GeneralObjectExporter(score).parse().decode("utf-8")
+
+
+def _normalize_accidental_display(score: stream.Score) -> None:
+    """Align printed accidentals with each part's key signature.
+
+    music21's MusicXML export ignores the key signature for notes wrapped in
+    Measures: it prints every explicit accidental, even those already implied
+    by the key signature, and no cancelling naturals. Fix the display flags so
+    only accidentals not implied by the key signature are printed.
+    """
+    for part in score.recurse().getElementsByClass(stream.Part):
+        key_signature = part.recurse().getElementsByClass(key.KeySignature).first()
+        alterations: dict[str, float] = {}
+        if key_signature is not None:
+            for altered in key_signature.alteredPitches:
+                alterations[altered.step] = altered.accidental.alter
+        for element in part.recurse().notes:
+            for p in element.pitches:
+                key_alter = alterations.get(p.step)
+                if p.accidental is not None:
+                    p.accidental.displayStatus = key_alter != p.accidental.alter
+                elif key_alter:
+                    p.accidental = pitch.Accidental("natural")
+                    p.accidental.displayStatus = True
 
 
 def _build_music21_score(exercise: TrainerExercise):
     if not NOTATION_BACKEND_AVAILABLE:
         msg = "Notation backend unavailable"
         raise RuntimeError(msg)
-
-    if exercise.mode == "major":
-        return _build_major_score(exercise)
-    return _build_minor_score(exercise)
+    return _build_grand_score(exercise)
 
 
-def _build_major_score(exercise: TrainerExercise):
+def _build_grand_score(exercise: TrainerExercise):
+    """Build the two-staff score shared by major and minor exercises."""
     score = stream.Score(id=exercise.exercise_id)
     upper_part = stream.Part(id=f"{exercise.exercise_id}-upper")
     lower_part = stream.Part(id=f"{exercise.exercise_id}-lower")
@@ -853,7 +908,11 @@ def _build_major_score(exercise: TrainerExercise):
     upper_part.append(clef.TrebleClef())
     lower_part.append(clef.BassClef())
 
-    ks = key.Key(exercise.key).sharps
+    ks = (
+        key.Key(exercise.key).sharps
+        if exercise.mode == "major"
+        else key.Key(exercise.key, "minor").sharps
+    )
     upper_part.append(key.KeySignature(ks))
     lower_part.append(key.KeySignature(ks))
 
@@ -867,20 +926,6 @@ def _build_major_score(exercise: TrainerExercise):
     return score
 
 
-def _build_minor_score(exercise: TrainerExercise):
-    score = stream.Score(id=exercise.exercise_id)
-    part = stream.Part(id=f"{exercise.exercise_id}-bass")
-    part.append(clef.BassClef())
-    ks = key.Key(exercise.key, "minor").sharps
-    part.append(key.KeySignature(ks))
-
-    for step in exercise.steps:
-        part.append(_build_measure(label=None, pitches=step.lower_notes))
-
-    score.insert(0, part)
-    return score
-
-
 def _build_single_step_score(step: TrainerStep, *, key_signature_sharps: int):
     score = stream.Score(id=f"single-{step.symbol}")
     if step.staff == "grand":
@@ -890,8 +935,8 @@ def _build_single_step_score(step: TrainerStep, *, key_signature_sharps: int):
         lower_part.append(clef.BassClef())
         upper_part.append(key.KeySignature(key_signature_sharps))
         lower_part.append(key.KeySignature(key_signature_sharps))
-        upper_part.append(_build_measure(label=None, pitches=_played_upper(step)))
-        lower_part.append(_build_measure(label=None, pitches=_played_lower(step)))
+        upper_part.append(_build_measure(label=None, pitches=step.upper_notes))
+        lower_part.append(_build_measure(label=None, pitches=step.lower_notes))
         score.insert(0, upper_part)
         score.insert(0, lower_part)
         score.insert(
@@ -950,22 +995,6 @@ def _exercise_key_signature_sharps(exercise: TrainerExercise) -> int:
     return 0 if sharps is None else sharps
 
 
-def _played_upper(step: TrainerStep) -> tuple[str, ...]:
-    if step.upper_notes:
-        return step.upper_notes
-    if len(step.display_notes) <= 2:
-        return step.display_notes
-    return step.display_notes[1:]
-
-
-def _played_lower(step: TrainerStep) -> tuple[str, ...]:
-    if step.lower_notes:
-        return step.lower_notes
-    if step.display_notes:
-        return (step.display_notes[0],)
-    return ()
-
-
 def _split_played_notes_for_staff(
     *, played_notes: list[str], staff: str
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
@@ -978,6 +1007,24 @@ def _split_played_notes_for_staff(
         lower = (played_notes[0],)
         upper = tuple(played_notes[1:])
     return upper, lower
+
+
+def _split_played_notes_for_step(
+    *, played_notes: list[str], step: TrainerStep
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Split played notes across staves by mirroring the expected step voicing.
+
+    The lowest notes go to the lower staff and the rest to the upper staff,
+    so an exactly matched voicing renders the same way in both panels.
+    """
+    if step.staff == "bass":
+        return (), tuple(played_notes)
+    if step.staff == "treble":
+        return tuple(played_notes), ()
+
+    ordered = sorted(played_notes, key=note_name_to_midi)
+    lower_count = len(step.lower_notes)
+    return tuple(ordered[lower_count:]), tuple(ordered[:lower_count])
 
 
 def _build_measure(*, label: str | None, pitches: tuple[str, ...]):
