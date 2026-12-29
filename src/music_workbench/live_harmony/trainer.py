@@ -493,9 +493,9 @@ def render_progression_svg(
             midi_to_note_name(note_name_to_midi(note_name), prefer_flats=prefer_flats)
             for note_name in played_notes
         )
-        played_upper, played_lower = _split_played_notes_for_staff(
+        played_upper, played_lower = _split_played_notes_for_step(
             played_notes=list(respelled_played_notes),
-            staff=exercise.steps[active_step].staff,
+            step=exercise.steps[active_step],
         )
         played_step = TrainerStep(
             symbol="Played",
@@ -978,6 +978,24 @@ def _split_played_notes_for_staff(
         lower = (played_notes[0],)
         upper = tuple(played_notes[1:])
     return upper, lower
+
+
+def _split_played_notes_for_step(
+    *, played_notes: list[str], step: TrainerStep
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Split played notes across staves by mirroring the expected step voicing.
+
+    The lowest notes go to the lower staff and the rest to the upper staff,
+    so an exactly matched voicing renders the same way in both panels.
+    """
+    if step.staff == "bass":
+        return (), tuple(played_notes)
+    if step.staff == "treble":
+        return tuple(played_notes), ()
+
+    ordered = sorted(played_notes, key=note_name_to_midi)
+    lower_count = max(1, len(step.lower_notes))
+    return tuple(ordered[lower_count:]), tuple(ordered[:lower_count])
 
 
 def _build_measure(*, label: str | None, pitches: tuple[str, ...]):

@@ -2337,6 +2337,14 @@ def _render_251_trainer(current_notes: list[str]) -> None:
         num_steps=len(exercise.steps),
     )
 
+    if chain_mode:
+        chain_has_next = chain_index < len(selected_chain_keys) - 1
+    else:
+        chain_has_next = False
+    grid_complete = (
+        match_result.exact and current_step >= len(exercise.steps) - 1 and not chain_has_next
+    )
+
     nav1, nav2, nav3 = st.columns([1, 1, 2])
     with nav1:
         if st.button("← Previous", width="stretch", disabled=current_step == 0):
@@ -2359,7 +2367,11 @@ def _render_251_trainer(current_notes: list[str]) -> None:
     status_col1, status_col2, status_col3 = st.columns([1.2, 1.2, 2.2])
     with status_col1:
         if match_result.exact:
-            st.success("Exact voicing match")
+            if grid_complete:
+                scope = "chain" if chain_mode else "grid"
+                st.success(f"Exact voicing match — {scope} complete!")
+            else:
+                st.success("Exact voicing match")
         elif match_result.pitch_class_only:
             st.info("Right chord tones, different octave/spacing")
         elif current_notes:
