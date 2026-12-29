@@ -7,9 +7,10 @@ from functools import lru_cache
 from html import escape
 from math import ceil
 from pathlib import Path
+from statistics import median
 
 import verovio
-from music21 import chord, clef, expressions, key, layout, meter, musicxml, note, stream
+from music21 import chord, clef, expressions, key, layout, meter, musicxml, note, pitch, stream
 
 from music_workbench.live_harmony.chord_library import get_chord_notes
 
@@ -411,6 +412,34 @@ def midi_to_note_name(midi_note: int, *, prefer_flats: bool) -> str:
     return f"{note_names[pitch_class]}{octave}"
 
 
+def respell_played_note(note_name: str, step: TrainerStep, prefer_flats: bool) -> str:
+    """Respell a played note with the expected step's spelling.
+
+    MIDI note names always use sharps, and a generic key-based respelling can
+    write the same piano key differently than the expected voicing (C# vs Db).
+    Reuse the expected spelling per pitch class so both panels write the same
+    notes the same way; notes outside the expected voicing fall back to the
+    key's flat/sharp preference.
+    """
+    midi_note = note_name_to_midi(note_name)
+    pitch_class = midi_note % 12
+    octave = (midi_note // 12) - 1
+    for expected in step.expected_notes:
+        base = re.sub(r"-?\d+$", "", expected)
+        if NOTE_NAME_TO_PITCH_CLASS[base] == pitch_class:
+            return f"{base}{octave}"
+    return midi_to_note_name(midi_note, prefer_flats=prefer_flats)
+
+
+def respell_played_notes(
+    notes: list[str], exercise: TrainerExercise, active_step: int
+) -> list[str]:
+    """Respell played notes with the active step's spelling (see respell_played_note)."""
+    step = exercise.steps[active_step]
+    prefer_flats = _exercise_prefers_flats(exercise)
+    return [respell_played_note(note_name, step, prefer_flats) for note_name in notes]
+
+
 def compare_note_sets(expected: list[str] | tuple[str, ...], played: list[str]) -> NoteMatchResult:
     expected_midis = tuple(sorted(note_name_to_midi(note_name) for note_name in expected))
     played_midis = tuple(sorted(note_name_to_midi(note_name) for note_name in played))
@@ -457,18 +486,29 @@ def build_major_exercise(*, key: str, variant: str) -> TrainerExercise:
 
 def build_minor_exercise(*, key: str, variant: str) -> TrainerExercise:
     voicings = MINOR_EXERCISE_VOICINGS[key][variant]
+    staff = _minor_exercise_staff(voicings)
     steps = tuple(
         TrainerStep(
             symbol=symbol,
             expected_notes=notes,
             display_notes=notes,
-            lower_notes=notes,
-            upper_notes=(),
-            staff="bass",
+            lower_notes=notes if staff == "bass" else (),
+            upper_notes=() if staff == "bass" else notes,
+            staff=staff,
         )
         for symbol, notes in voicings
     )
     return TrainerExercise(mode="minor", key=key, variant=variant, steps=steps)
+
+
+def _minor_exercise_staff(voicings: list[tuple[str, tuple[str, ...]]]) -> str:
+    """Pick the clef that keeps a minor exercise's notes inside the staff.
+
+    Minor voicings are one-hand shapes whose register varies a lot by key; a
+    fixed bass clef pushes high voicings above the staff with ledger lines.
+    """
+    midis = [note_name_to_midi(n) for _symbol, notes in voicings for n in notes]
+    return "treble" if median(midis) >= 60 else "bass"
 
 
 def render_progression_svg(
@@ -488,14 +528,14 @@ def render_progression_svg(
 
     played_svg = ""
     if played_notes:
+        step = exercise.steps[active_step]
         prefer_flats = _exercise_prefers_flats(exercise)
         respelled_played_notes = tuple(
-            midi_to_note_name(note_name_to_midi(note_name), prefer_flats=prefer_flats)
-            for note_name in played_notes
+            respell_played_note(note_name, step, prefer_flats) for note_name in played_notes
         )
         played_upper, played_lower = _split_played_notes_for_step(
             played_notes=list(respelled_played_notes),
-            step=exercise.steps[active_step],
+            step=step,
         )
         played_step = TrainerStep(
             symbol="Played",
@@ -503,7 +543,7 @@ def render_progression_svg(
             display_notes=respelled_played_notes,
             lower_notes=played_lower,
             upper_notes=played_upper,
-            staff=exercise.steps[active_step].staff,
+            staff=step.staff,
         )
         played_svg = (
             '<div class="trainer-played">'
@@ -820,19 +860,46 @@ def _render_step_legend(*, exercise: TrainerExercise, active_step: int) -> str:
 @lru_cache(maxsize=128)
 def _detected_progression_musicxml(steps: tuple[TrainerStep, ...]) -> str:
     score = _build_detected_progression_score(steps)
+    _normalize_accidental_display(score)
     return musicxml.m21ToXml.GeneralObjectExporter(score).parse().decode("utf-8")
 
 
 @lru_cache(maxsize=128)
 def _exercise_musicxml(exercise: TrainerExercise) -> str:
     score = _build_music21_score(exercise)
+    _normalize_accidental_display(score)
     return musicxml.m21ToXml.GeneralObjectExporter(score).parse().decode("utf-8")
 
 
 @lru_cache(maxsize=256)
 def _single_step_musicxml(step: TrainerStep, key_signature_sharps: int = 0) -> str:
     score = _build_single_step_score(step, key_signature_sharps=key_signature_sharps)
+    _normalize_accidental_display(score)
     return musicxml.m21ToXml.GeneralObjectExporter(score).parse().decode("utf-8")
+
+
+def _normalize_accidental_display(score: stream.Score) -> None:
+    """Align printed accidentals with each part's key signature.
+
+    music21's MusicXML export ignores the key signature for notes wrapped in
+    Measures: it prints every explicit accidental, even those already implied
+    by the key signature, and no cancelling naturals. Fix the display flags so
+    only accidentals not implied by the key signature are printed.
+    """
+    for part in score.recurse().getElementsByClass(stream.Part):
+        key_signature = part.recurse().getElementsByClass(key.KeySignature).first()
+        alterations: dict[str, float] = {}
+        if key_signature is not None:
+            for altered in key_signature.alteredPitches:
+                alterations[altered.step] = altered.accidental.alter
+        for element in part.recurse().notes:
+            for p in element.pitches:
+                key_alter = alterations.get(p.step)
+                if p.accidental is not None:
+                    p.accidental.displayStatus = key_alter != p.accidental.alter
+                elif key_alter:
+                    p.accidental = pitch.Accidental("natural")
+                    p.accidental.displayStatus = True
 
 
 def _build_music21_score(exercise: TrainerExercise):
@@ -869,13 +936,14 @@ def _build_major_score(exercise: TrainerExercise):
 
 def _build_minor_score(exercise: TrainerExercise):
     score = stream.Score(id=exercise.exercise_id)
-    part = stream.Part(id=f"{exercise.exercise_id}-bass")
-    part.append(clef.BassClef())
+    part = stream.Part(id=f"{exercise.exercise_id}-staff")
+    staff = exercise.steps[0].staff
+    part.append(clef.TrebleClef() if staff == "treble" else clef.BassClef())
     ks = key.Key(exercise.key, "minor").sharps
     part.append(key.KeySignature(ks))
 
     for step in exercise.steps:
-        part.append(_build_measure(label=None, pitches=step.lower_notes))
+        part.append(_build_measure(label=None, pitches=step.display_notes))
 
     score.insert(0, part)
     return score
