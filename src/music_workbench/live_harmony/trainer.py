@@ -7,7 +7,6 @@ from functools import lru_cache
 from html import escape
 from math import ceil
 from pathlib import Path
-from statistics import median
 
 import verovio
 from music21 import chord, clef, expressions, key, layout, meter, musicxml, note, pitch, stream
@@ -486,29 +485,20 @@ def build_major_exercise(*, key: str, variant: str) -> TrainerExercise:
 
 def build_minor_exercise(*, key: str, variant: str) -> TrainerExercise:
     voicings = MINOR_EXERCISE_VOICINGS[key][variant]
-    staff = _minor_exercise_staff(voicings)
     steps = tuple(
         TrainerStep(
             symbol=symbol,
             expected_notes=notes,
             display_notes=notes,
-            lower_notes=notes if staff == "bass" else (),
-            upper_notes=() if staff == "bass" else notes,
-            staff=staff,
+            # one-hand shapes straddling middle C read best split across a
+            # grand staff: below C4 in bass clef, C4 and above in treble
+            lower_notes=tuple(n for n in notes if note_name_to_midi(n) < 60),
+            upper_notes=tuple(n for n in notes if note_name_to_midi(n) >= 60),
+            staff="grand",
         )
         for symbol, notes in voicings
     )
     return TrainerExercise(mode="minor", key=key, variant=variant, steps=steps)
-
-
-def _minor_exercise_staff(voicings: list[tuple[str, tuple[str, ...]]]) -> str:
-    """Pick the clef that keeps a minor exercise's notes inside the staff.
-
-    Minor voicings are one-hand shapes whose register varies a lot by key; a
-    fixed bass clef pushes high voicings above the staff with ledger lines.
-    """
-    midis = [note_name_to_midi(n) for _symbol, notes in voicings for n in notes]
-    return "treble" if median(midis) >= 60 else "bass"
 
 
 def render_progression_svg(
@@ -906,13 +896,11 @@ def _build_music21_score(exercise: TrainerExercise):
     if not NOTATION_BACKEND_AVAILABLE:
         msg = "Notation backend unavailable"
         raise RuntimeError(msg)
-
-    if exercise.mode == "major":
-        return _build_major_score(exercise)
-    return _build_minor_score(exercise)
+    return _build_grand_score(exercise)
 
 
-def _build_major_score(exercise: TrainerExercise):
+def _build_grand_score(exercise: TrainerExercise):
+    """Build the two-staff score shared by major and minor exercises."""
     score = stream.Score(id=exercise.exercise_id)
     upper_part = stream.Part(id=f"{exercise.exercise_id}-upper")
     lower_part = stream.Part(id=f"{exercise.exercise_id}-lower")
@@ -920,7 +908,11 @@ def _build_major_score(exercise: TrainerExercise):
     upper_part.append(clef.TrebleClef())
     lower_part.append(clef.BassClef())
 
-    ks = key.Key(exercise.key).sharps
+    ks = (
+        key.Key(exercise.key).sharps
+        if exercise.mode == "major"
+        else key.Key(exercise.key, "minor").sharps
+    )
     upper_part.append(key.KeySignature(ks))
     lower_part.append(key.KeySignature(ks))
 
@@ -934,21 +926,6 @@ def _build_major_score(exercise: TrainerExercise):
     return score
 
 
-def _build_minor_score(exercise: TrainerExercise):
-    score = stream.Score(id=exercise.exercise_id)
-    part = stream.Part(id=f"{exercise.exercise_id}-staff")
-    staff = exercise.steps[0].staff
-    part.append(clef.TrebleClef() if staff == "treble" else clef.BassClef())
-    ks = key.Key(exercise.key, "minor").sharps
-    part.append(key.KeySignature(ks))
-
-    for step in exercise.steps:
-        part.append(_build_measure(label=None, pitches=step.display_notes))
-
-    score.insert(0, part)
-    return score
-
-
 def _build_single_step_score(step: TrainerStep, *, key_signature_sharps: int):
     score = stream.Score(id=f"single-{step.symbol}")
     if step.staff == "grand":
@@ -958,8 +935,8 @@ def _build_single_step_score(step: TrainerStep, *, key_signature_sharps: int):
         lower_part.append(clef.BassClef())
         upper_part.append(key.KeySignature(key_signature_sharps))
         lower_part.append(key.KeySignature(key_signature_sharps))
-        upper_part.append(_build_measure(label=None, pitches=_played_upper(step)))
-        lower_part.append(_build_measure(label=None, pitches=_played_lower(step)))
+        upper_part.append(_build_measure(label=None, pitches=step.upper_notes))
+        lower_part.append(_build_measure(label=None, pitches=step.lower_notes))
         score.insert(0, upper_part)
         score.insert(0, lower_part)
         score.insert(
@@ -1018,22 +995,6 @@ def _exercise_key_signature_sharps(exercise: TrainerExercise) -> int:
     return 0 if sharps is None else sharps
 
 
-def _played_upper(step: TrainerStep) -> tuple[str, ...]:
-    if step.upper_notes:
-        return step.upper_notes
-    if len(step.display_notes) <= 2:
-        return step.display_notes
-    return step.display_notes[1:]
-
-
-def _played_lower(step: TrainerStep) -> tuple[str, ...]:
-    if step.lower_notes:
-        return step.lower_notes
-    if step.display_notes:
-        return (step.display_notes[0],)
-    return ()
-
-
 def _split_played_notes_for_staff(
     *, played_notes: list[str], staff: str
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
@@ -1062,7 +1023,7 @@ def _split_played_notes_for_step(
         return tuple(played_notes), ()
 
     ordered = sorted(played_notes, key=note_name_to_midi)
-    lower_count = max(1, len(step.lower_notes))
+    lower_count = len(step.lower_notes)
     return tuple(ordered[lower_count:]), tuple(ordered[:lower_count])
 
 
